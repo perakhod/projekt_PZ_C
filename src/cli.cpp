@@ -33,6 +33,9 @@ po::options_description describe_options() {
         ("onset", po::value<int>(), "o ile ms przesunąć słowa wcześniej (domyślnie wartość zmierzona dla modelu)")
         ("max-chars", po::value<int>()->default_value(42), "najwięcej znaków w wierszu napisu (20–80)")
         ("stop-after", po::value<int>(), "zakończ po tylu sekundach (zamiast Ctrl+C)")
+        ("overlay,O", "napisy na ekranie (u dołu, na wierzchu wszystkich okien) zamiast w konsoli")
+        ("font-size", po::value<int>()->default_value(32), "wielkość liter napisów na ekranie w px (16–96)")
+        ("lines", po::value<int>()->default_value(2), "wiersze napisów na ekranie (1–4)")
         ("no-color", "bez kolorów w terminalu")
         ("no-timestamps", "bez czasu przed zdaniami w terminalu")
         ("no-partial", "nie pokazuj zdania w trakcie, tylko gotowe")
@@ -43,6 +46,7 @@ po::options_description describe_options() {
 constexpr std::string_view kExamples = R"(Przykłady:
   livesubs                                napisy do dźwięku komputera (np. filmu w przeglądarce)
   livesubs -o film.srt                    to samo i zapis do pliku SubRip
+  livesubs --overlay                      napisy na ekranie, na wierzchu filmu (nie w konsoli)
   livesubs --source mic                   napisy do mowy z mikrofonu
   livesubs -i wyklad.mp3 -o wyklad.vtt    plik audio -> napisy WebVTT
   livesubs -L                             lista urządzeń (numery dla --device)
@@ -135,6 +139,14 @@ std::expected<Command, std::string> parse_command_line(std::span<const std::stri
         if (!onset) return std::unexpected(onset.error());
         o.onset_ms = *onset;
     }
+
+    const auto font = in_range(vm, "font-size", 16, 96);
+    if (!font) return std::unexpected(font.error());
+    o.font_px = *font;
+    const auto lines = in_range(vm, "lines", 1, 4);
+    if (!lines) return std::unexpected(lines.error());
+    o.overlay_lines = *lines;
+    o.overlay = vm.count("overlay") > 0;
 
     if (vm.count("stop-after") > 0) {
         const auto sec = in_range(vm, "stop-after", 1, 24 * 3600);

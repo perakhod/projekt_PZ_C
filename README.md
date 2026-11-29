@@ -29,8 +29,11 @@ pomiarów wykonanych w tej pracy.
 * **trzy źródła dźwięku**: to, co gra komputer (Windows WASAPI loopback,
   domyślnie), mikrofon, plik WAV / MP3 / FLAC (najszybciej, jak się da, albo w
   tempie rzeczywistym, `--realtime`);
-* **napisy w terminalu**: zdanie w trakcie nadpisywane w jednej linii, gotowe
-  zdania z czasem `[m:ss]`; kolory, UTF-8;
+* **napisy na ekranie** (`--overlay`): okno u dołu ekranu, na wierzchu
+  wszystkich okien (także przeglądarki z filmem na pełnym ekranie), przezroczyste
+  dla myszy; najświeższe słowa w 1–4 wierszach, znika po 4 s ciszy;
+* **napisy w terminalu** (domyślnie): zdanie w trakcie nadpisywane w jednej
+  linii, gotowe zdania z czasem `[m:ss]`; kolory, UTF-8;
 * **zapis napisów** na bieżąco (plik jest poprawny także po Ctrl+C): SRT,
   WebVTT, tekst; bloki dzielone jak w telewizji (do 42 znaków w wierszu, 2
   wiersze, 6 s);
@@ -94,6 +97,8 @@ livesubs [opcje]
 |---|---|
 | `livesubs` | napisy do dźwięku komputera (np. film w przeglądarce) |
 | `livesubs -o film.srt` | to samo i zapis do pliku SubRip |
+| `livesubs --overlay` | napisy na ekranie, na filmie (konsola tylko z komunikatami) |
+| `livesubs --overlay --font-size 40 --lines 3` | większe litery, trzy wiersze |
 | `livesubs --source mic` | mowa z mikrofonu |
 | `livesubs -i wyklad.mp3 -o wyklad.vtt` | plik audio → WebVTT (ok. 20× szybciej niż czas rzeczywisty) |
 | `livesubs -L` | lista urządzeń; numer wybiera się `--device N` |
@@ -104,8 +109,8 @@ Wszystkie opcje: `livesubs --help`. Model jest szukany w zmiennej
 `LIVESUBS_MODEL`, w `models/` w bieżącym katalogu i obok programu; inny
 katalog: `--model KATALOG`.
 
-Kody wyjścia: 0 sukces, 2 model, 3 plik napisów, 4 źródło dźwięku, 64 błędne
-opcje, 70 nieoczekiwany wyjątek.
+Kody wyjścia: 0 sukces, 2 model, 3 plik napisów, 4 źródło dźwięku, 5 okno
+napisów, 64 błędne opcje, 70 nieoczekiwany wyjątek.
 
 ## Architektura
 
@@ -131,6 +136,7 @@ opcje, 70 nieoczekiwany wyjątek.
 | `src/timecode.*` | czas napisów (std::chrono), literał `"…"_tc` |
 | `src/text.*` | podział na słowa, wielkie litery, łamanie wierszy (ranges) |
 | `src/terminal.*` | wyświetlanie w konsoli |
+| `src/overlay.hpp`, `src/overlay_win32.cpp` | napisy na ekranie: okno warstwowe, Direct2D + DirectWrite, własny wątek (`std::jthread`) |
 | `src/log.hpp` | komunikaty diagnostyczne |
 
 Decyzje, które wyszły z testów:
@@ -155,7 +161,7 @@ Decyzje, które wyszły z testów:
 | **Koncepty** | `SampleSource` (`audio.hpp`), `SubtitleFormat` (`subtitles.hpp`), `EventSink` (`main.cpp`), `std::floating_point` w `SampleQueue`, `requires` w `text::join` i `make_handle` |
 | **std::expected** | błędy bez wyjątków: `Timecode::parse`, `ModelFiles::find`, `Recognizer::create`, `LiveSource/FileSource::open`, `SubtitleFile::open`, `parse_command_line` |
 | **std::variant** | `InputSpec` (loopback / mikrofon / plik), `AnyFormat` (SRT / VTT / tekst), `RecognitionEvent`; `std::visit` z pomocnikiem `overloaded` |
-| **std::chrono** | `Timecode` (`hh_mm_ss`, `round`, `floor`), odtwarzanie pliku w tempie rzeczywistym (`sleep_until`), dopełnianie ciszy, `--stop-after`, pomiar opóźnienia i RTF |
+| **std::chrono** | `Timecode` (`hh_mm_ss`, `round`, `floor`), odtwarzanie pliku w tempie rzeczywistym (`sleep_until`), dopełnianie ciszy, `--stop-after`, chowanie napisów na ekranie po ciszy, pomiar opóźnienia i RTF |
 | Szablony wariadyczne i wyrażenia złożenia | `log::concat` (`(os << ... << args)`), `dispatch` (`(sinks.handle(e), ...)`), `overloaded` |
 | Doskonałe przekazywanie | `log::write/info/…`, `make_handle` |
 | Cechy typów i metaprogramowanie | `make_handle` (`std::invoke_result_t`, `std::remove_pointer_t`, `std::is_pointer_v`), `CHandle<T, auto Destroy>`; `static_assert` z `std::is_trivially_copyable_v` w `SampleQueue` |
@@ -167,7 +173,7 @@ Decyzje, które wyszły z testów:
 
 ## Testy
 
-37 przypadków testowych (Catch2) w `tests/`:
+38 przypadków testowych (Catch2) w `tests/`:
 
 * `test_timecode` – formatowanie, analiza, literał `_tc` (w tym `static_assert`), porównania;
 * `test_text` – słowa, wielkie litery, łamanie wierszy, UTF-8, liczebniki;
@@ -187,7 +193,7 @@ build\release\tests\livesubs_tests.exe "[subtitles]"    rem tylko jedna grupa
 
 * tylko język angielski (model); bez interpunkcji (model jej nie wydaje),
   wielkie litery dodawane prostą regułą;
-* przechwytywanie dźwięku komputera tylko w Windows;
+* przechwytywanie dźwięku komputera i napisy na ekranie tylko w Windows;
 * zdanie kończy się po 0,6 s ciszy; mowa bez pauz jest dzielona co 20 s;
 * opóźnienie napisów na żywo ok. 0,5–1 s (model słucha 480 ms do przodu).
 

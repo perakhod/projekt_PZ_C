@@ -76,3 +76,14 @@ TEST_CASE("zakończenie po czasie", "[cli]") {
     CHECK_FALSE(parse({}).value().options.stop_after.has_value());
     CHECK_FALSE(parse({"--stop-after", "0"}).has_value());
 }
+
+TEST_CASE("napisy na ekranie", "[cli]") {
+    const auto cmd = parse({"--overlay", "--font-size", "40", "--lines", "3"});
+    REQUIRE(cmd.has_value());
+    CHECK(cmd->options.overlay);
+    CHECK(cmd->options.font_px == 40);
+    CHECK(cmd->options.overlay_lines == 3);
+    CHECK_FALSE(parse({}).value().options.overlay);
+    CHECK_FALSE(parse({"--lines", "9"}).has_value());
+    CHECK_FALSE(parse({"--font-size", "4"}).has_value());
+}

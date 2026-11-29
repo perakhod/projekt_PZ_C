@@ -31,6 +31,9 @@ struct Options {
     bool timestamps = true;
     bool partial = true;
     bool verbose = false;
+    bool overlay = false;     // napisy na ekranie zamiast w konsoli
+    int font_px = 32;         // wielkość liter napisów na ekranie
+    int overlay_lines = 2;    // wiersze napisów na ekranie
 };
 
 enum class Action { run, help, version, list_devices };

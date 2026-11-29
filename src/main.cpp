@@ -21,6 +21,7 @@
 #include "audio.hpp"
 #include "cli.hpp"
 #include "log.hpp"
+#include "overlay.hpp"
 #include "recognizer.hpp"
 #include "subtitles.hpp"
 #include "terminal.hpp"
@@ -66,13 +67,20 @@ struct FileSink {
     }
 };
 
+/** Napisy na ekranie. */
+struct OverlaySink {
+    Overlay& overlay;
+    void handle(const PartialText& p) { overlay.show_partial(p.text); }
+    void handle(const FinalUtterance& f) { overlay.show_final(f.text()); }
+};
+
 /** Brak odbiorcy (np. bez pliku): zdarzenia ignorowane. */
 struct NullSink {
     void handle(const PartialText&) {}
     void handle(const FinalUtterance&) {}
 };
 
-static_assert(EventSink<TerminalSink> && EventSink<FileSink> && EventSink<NullSink>);
+static_assert(EventSink<TerminalSink> && EventSink<FileSink> && EventSink<OverlaySink> && EventSink<NullSink>);
 
 /** Każde zdarzenie trafia do wszystkich odbiorców (wyrażenie złożenia po przecinku). */
 template <EventSink... Sinks>
@@ -196,19 +204,37 @@ int run_program(const Options& o, const char* argv0) {
     }
 
     Terminal terminal{{o.color, o.timestamps, o.partial}};
-    TerminalSink to_terminal{terminal};
+    std::optional<Overlay> overlay;
+    if (o.overlay) {
+        auto opened = Overlay::open({o.font_px, o.overlay_lines, std::chrono::milliseconds{4000}});
+        if (!opened) {
+            log::error(opened.error());
+            return 5;
+        }
+        overlay.emplace(std::move(*opened));
+        log::info("Napisy na ekranie (u dołu ekranu z filmem); okno konsoli można zminimalizować");
+    }
 
     std::signal(SIGINT, on_interrupt);
 
-    // źródło dźwięku: wariant -> konkretny typ -> ta sama pętla run()
+    // źródło dźwięku: wariant -> konkretny typ -> ta sama pętla run(); odbiorcy:
+    // ekran albo konsola, do tego plik albo nic (cztery zestawy, jeden szablon)
     auto go = [&](auto& source, bool live) {
         log::info("Źródło: ", source.name(), live ? ". Zakończenie: Ctrl+C" : "");
-        if (file) {
-            FileSink to_file{*file, o.limits};
-            return run(source, *recognizer, live, o.stop_after, to_terminal, to_file);
+        auto with_file = [&](auto& screen) {
+            if (file) {
+                FileSink to_file{*file, o.limits};
+                return run(source, *recognizer, live, o.stop_after, screen, to_file);
+            }
+            NullSink none;
+            return run(source, *recognizer, live, o.stop_after, screen, none);
+        };
+        if (overlay) {
+            OverlaySink to_overlay{*overlay};
+            return with_file(to_overlay);
         }
-        NullSink none;
-        return run(source, *recognizer, live, o.stop_after, to_terminal, none);
+        TerminalSink to_terminal{terminal};
+        return with_file(to_terminal);
     };
 
     std::expected<RunStats, std::string> stats = std::visit(

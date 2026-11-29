@@ -41,6 +41,12 @@ add_library(livesubs_core STATIC
     src/text.cpp
     src/timecode.cpp
 )
+if(WIN32)
+    target_sources(livesubs_core PRIVATE src/overlay_win32.cpp)
+    target_link_libraries(livesubs_core PRIVATE d2d1 dwrite)
+else()
+    target_sources(livesubs_core PRIVATE src/overlay_none.cpp)
+endif()
 target_include_directories(livesubs_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_BINARY_DIR}/generated)
