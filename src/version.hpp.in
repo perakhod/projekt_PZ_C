@@ -1,0 +1,11 @@
+#pragma once
+// Wygenerowane przez CMake z src/version.hpp.in
+
+#include <string_view>
+
+namespace livesubs {
+
+inline constexpr std::string_view kVersion = "@PROJECT_VERSION@";
+inline constexpr std::string_view kProjectName = "@PROJECT_NAME@";
+
+}  // namespace livesubs

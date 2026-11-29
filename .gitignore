@@ -1,0 +1,12 @@
+build/
+out/
+vcpkg_installed/
+models/
+_probe/
+.vs/
+.vscode/
+*.user
+CMakeUserPresets.json
+# napisy z próbnych uruchomień
+*.srt
+*.vtt

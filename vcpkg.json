@@ -1,0 +1,9 @@
+{
+  "name": "livesubs",
+  "version": "0.1.0",
+  "description": "Live English subtitles from the sound played on the computer (offline speech recognition)",
+  "dependencies": [
+    "boost-program-options",
+    "boost-lockfree"
+  ]
+}

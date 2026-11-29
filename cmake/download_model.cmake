@@ -1,0 +1,42 @@
+# Pobiera model rozpoznawania mowy do katalogu models/.
+#
+#   cmake -P cmake/download_model.cmake                    # FastConformer 480 ms (domyślny)
+#   cmake -DMODEL=zipformer -P cmake/download_model.cmake  # Zipformer (mniejszy)
+#
+# Modele w formacie ONNX z wydań sherpa-onnx:
+#   fastconformer  NVIDIA FastConformer streaming, 480 ms, int8  - CC BY 4.0
+#   zipformer      k2 Zipformer streaming en 2023-06-26          - Apache 2.0
+
+if(NOT DEFINED MODEL)
+    set(MODEL fastconformer)
+endif()
+
+if(MODEL STREQUAL "fastconformer")
+    set(NAME sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8)
+elseif(MODEL STREQUAL "zipformer")
+    set(NAME sherpa-onnx-streaming-zipformer-en-2023-06-26)
+else()
+    message(FATAL_ERROR "Nieznany model '${MODEL}' (fastconformer | zipformer)")
+endif()
+
+get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+set(DEST "${ROOT}/models")
+if(EXISTS "${DEST}/${NAME}/tokens.txt")
+    message(STATUS "Model już jest: ${DEST}/${NAME}")
+    return()
+endif()
+
+file(MAKE_DIRECTORY "${DEST}")
+set(ARCHIVE "${DEST}/${NAME}.tar.bz2")
+set(URL "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/${NAME}.tar.bz2")
+message(STATUS "Pobieranie ${URL}")
+file(DOWNLOAD "${URL}" "${ARCHIVE}" SHOW_PROGRESS STATUS st)
+list(GET st 0 code)
+if(NOT code EQUAL 0)
+    list(GET st 1 msg)
+    file(REMOVE "${ARCHIVE}")
+    message(FATAL_ERROR "Pobieranie nie powiodło się: ${msg}")
+endif()
+file(ARCHIVE_EXTRACT INPUT "${ARCHIVE}" DESTINATION "${DEST}")
+file(REMOVE "${ARCHIVE}")
+message(STATUS "Gotowe: ${DEST}/${NAME}")
