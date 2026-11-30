@@ -18,6 +18,7 @@ add_executable(livesubs_tests
     test_subtitles.cpp
     test_text.cpp
     test_timecode.cpp
+    test_two_pass.cpp
 )
 if(WIN32)
     # nazwy testów z polskimi znakami przekazywane przez ctest w argv

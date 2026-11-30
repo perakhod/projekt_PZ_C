@@ -37,6 +37,7 @@ add_library(livesubs_core STATIC
     src/cli.cpp
     src/miniaudio_impl.cpp
     src/recognizer.cpp
+    src/refiner.cpp
     src/subtitles.cpp
     src/terminal.cpp
     src/text.cpp

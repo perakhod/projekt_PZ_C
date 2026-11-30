@@ -27,6 +27,7 @@ struct EngineConfig {
     int threads = 2;
     float pause = 0.6f;
     bool overlay = false;
+    bool refine = true;   // drugie przejście (Parakeet), jeśli jest model
     Overlay::Options overlay_options;
 };
 

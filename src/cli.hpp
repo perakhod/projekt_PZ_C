@@ -33,6 +33,8 @@ struct Options {
     bool verbose = false;
     bool overlay = false;     // napisy na ekranie zamiast w konsoli
     bool fast = false;        // model z wyprzedzeniem 80 ms (słowa wcześniej)
+    bool refine = true;       // drugie przejście (Parakeet) dla zakończonych zdań, jeśli jest model
+    std::optional<std::filesystem::path> refine_model;  // brak = models/<kRefinerModel>
     int font_px = 32;         // wielkość liter napisów na ekranie
     int overlay_lines = 2;    // wiersze napisów na ekranie
 };

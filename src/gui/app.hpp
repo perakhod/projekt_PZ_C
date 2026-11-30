@@ -62,6 +62,8 @@ private:
     float pause_ = 0.6f;
     int threads_ = 2;
     bool overlay_ = false;
+    bool refine_ = true;
+    bool refine_available_ = false;
     int font_px_ = 32;
     int lines_ = 2;
 

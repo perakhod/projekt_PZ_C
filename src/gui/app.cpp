@@ -10,6 +10,7 @@
 #include "captions.hpp"
 #include "dialogs.hpp"
 #include "recognizer.hpp"
+#include "refiner.hpp"
 #include "text.hpp"
 #include "version.hpp"
 
@@ -118,6 +119,8 @@ void App::find_models() {
     std::error_code ec;
     const auto root = std::filesystem::path{model_dir_}.parent_path();
     for (const auto& entry : std::filesystem::directory_iterator(root, ec)) {
+        // Parakeet to model drugiego przejścia (nie-strumieniowy): nie na tę listę
+        if (entry.path().filename() == kRefinerModel) continue;
         if (entry.is_directory(ec) && std::filesystem::exists(entry.path() / "tokens.txt", ec)) {
             models_.emplace_back(model_label(entry.path().filename().string()), entry.path().string());
         }
@@ -259,6 +262,16 @@ void App::settings_panel() {
     }
 
     ImGui::SeparatorText("Rozpoznawanie");
+    refine_available_ = std::filesystem::exists(std::filesystem::path{model_dir_}.parent_path() / kRefinerModel / "tokens.txt");
+    ImGui::BeginDisabled(!refine_available_);
+    bool refine = refine_ && refine_available_;
+    if (ImGui::Checkbox("Dokładniejsze zdania (Parakeet)", &refine)) refine_ = refine;
+    ImGui::EndDisabled();
+    help_marker("Drugie przejście jak w pracy dyplomowej: zakończone zdanie jest rozpoznawane jeszcze raz, w całości, "
+                "dokładniejszym modelem NVIDIA Parakeet. Błędów wyraźnie mniej (na zebraniach AMI 15 zamiast 26 %, mniej pominiętych słów), "
+                "z interpunkcją i wielkimi literami. Zdanie w trakcie pokazuje szybki model, po pauzie zastępuje je "
+                "poprawiona wersja. Model ok. 480 MB: cmake -DMODEL=parakeet -P cmake/download_model.cmake");
+    if (!refine_available_) ImGui::TextColored(kYellow, "Brak modelu Parakeet (zob. „?”)");
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.55f);
     ImGui::SliderFloat("Pauza kończąca zdanie", &pause_, 0.2f, 2.0f, "%.1f s");
     help_marker("Po tylu sekundach ciszy zdanie uznaje się za zakończone. Krócej: zdania szybciej się "
@@ -394,6 +407,7 @@ void App::start() {
     cfg.threads = threads_;
     cfg.pause = pause_;
     cfg.overlay = overlay_;
+    cfg.refine = refine_ && refine_available_;
     cfg.overlay_options = {font_px_, lines_, std::chrono::milliseconds{4000}};
     notice_.clear();
     engine_.start(std::move(cfg));

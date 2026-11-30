@@ -6,6 +6,8 @@
 
 #include "pipeline.hpp"
 #include "recognizer.hpp"
+#include "refiner.hpp"
+#include "two_pass.hpp"
 #include "text.hpp"
 
 namespace livesubs::gui {
@@ -103,6 +105,17 @@ void Engine::work(std::stop_token stop, EngineConfig config) {
     auto recognizer = Recognizer::create({*files, config.threads, config.pause, 20.0f, default_onset(files->name)});
     if (!recognizer) return fail(recognizer.error());
 
+    std::optional<Refiner> refiner;
+    if (config.refine) {
+        update([](EngineView& v) { v.message = "Wczytywanie modelu drugiego przejścia…"; });
+        auto rf = ModelFiles::find(config.model_dir.parent_path() / kRefinerModel);
+        if (!rf) return fail("brak modelu drugiego przejścia (Parakeet): pobierz go poleceniem "
+                             "cmake -DMODEL=parakeet -P cmake/download_model.cmake albo wyłącz „Dokładniejsze zdania”");
+        auto created = Refiner::create(*rf, config.threads);
+        if (!created) return fail(created.error());
+        refiner.emplace(std::move(*created));
+    }
+
     std::optional<Overlay> overlay;
     if (config.overlay) {
         auto opened = Overlay::open(config.overlay_options);
@@ -124,11 +137,18 @@ void Engine::work(std::stop_token stop, EngineConfig config) {
             }
         });
         const RunOptions options{live, std::nullopt};
-        if (overlay) {
-            OverlaySink to_overlay{*overlay};
-            return run(source, *recognizer, options, stopped, to_view, to_overlay);
+        auto with_recognizer = [&](auto& rec) {
+            if (overlay) {
+                OverlaySink to_overlay{*overlay};
+                return run(source, rec, options, stopped, to_view, to_overlay);
+            }
+            return run(source, rec, options, stopped, to_view);
+        };
+        if (refiner) {
+            TwoPass two{std::move(*recognizer), std::move(*refiner), kRefinerOnset};
+            return with_recognizer(two);
         }
-        return run(source, *recognizer, options, stopped, to_view);
+        return with_recognizer(*recognizer);
     };
 
     const auto result = std::visit(

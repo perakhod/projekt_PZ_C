@@ -25,6 +25,8 @@
 #include "overlay.hpp"
 #include "pipeline.hpp"
 #include "recognizer.hpp"
+#include "refiner.hpp"
+#include "two_pass.hpp"
 #include "subtitles.hpp"
 #include "terminal.hpp"
 #include "text.hpp"
@@ -88,6 +90,26 @@ int run_program(const Options& o) {
               std::chrono::duration_cast<Millis>(Clock::now() - load_start).count(), " ms, ",
               o.threads, " wątki, przesunięcie słów ", onset.count(), " ms)");
 
+    // drugie przejście: dokładniejsze zdania, jeśli jest model Parakeet
+    std::optional<Refiner> refiner;
+    if (o.refine) {
+        const auto dir = o.refine_model.value_or(model_dir.parent_path() / kRefinerModel);
+        if (auto rf = ModelFiles::find(dir); !rf) {
+            log::warn("bez drugiego przejścia (więcej błędów): brak modelu ", dir.string(),
+                      "; pobierz: cmake -DMODEL=parakeet -P cmake/download_model.cmake");
+        } else {
+            const auto start = Clock::now();
+            auto created = Refiner::create(*rf, o.threads);
+            if (!created) {
+                log::error(created.error());
+                return 2;
+            }
+            refiner.emplace(std::move(*created));
+            log::info("Drugie przejście: ", rf->name, " (wczytany w ",
+                      std::chrono::duration_cast<Millis>(Clock::now() - start).count(), " ms)");
+        }
+    }
+
     // plik napisów
     std::optional<SubtitleFile> file;
     if (o.output) {
@@ -125,20 +147,30 @@ int run_program(const Options& o) {
         log::info("Źródło: ", source.name(), live ? ". Zakończenie: Ctrl+C" : "");
         const RunOptions run_options{live, o.stop_after};
         auto interrupted = [] { return g_stop.load(); };
-        auto with_file = [&](auto& screen) {
-            if (file) {
-                FileSink to_file{*file, o.limits};
-                return run(source, *recognizer, run_options, interrupted, screen, to_file);
+        // jedno albo dwa przejścia: ten sam szablon run() (oba spełniają SpeechRecognizer)
+        auto with_recognizer = [&](auto& rec) {
+            auto with_file = [&](auto& screen) {
+                if (file) {
+                    FileSink to_file{*file, o.limits};
+                    return run(source, rec, run_options, interrupted, screen, to_file);
+                }
+                NullSink none;
+                return run(source, rec, run_options, interrupted, screen, none);
+            };
+            if (overlay) {
+                OverlaySink to_overlay{*overlay};
+                return with_file(to_overlay);
             }
-            NullSink none;
-            return run(source, *recognizer, run_options, interrupted, screen, none);
+            TerminalSink to_terminal{terminal};
+            return with_file(to_terminal);
         };
-        if (overlay) {
-            OverlaySink to_overlay{*overlay};
-            return with_file(to_overlay);
+        if (refiner) {
+            TwoPass two{std::move(*recognizer), std::move(*refiner), kRefinerOnset};
+            auto stats = with_recognizer(two);
+            log::debug("drugie przejście: poprawione zdania ", two.refined(), ", bez zmian ", two.kept());
+            return stats;
         }
-        TerminalSink to_terminal{terminal};
-        return with_file(to_terminal);
+        return with_recognizer(*recognizer);
     };
 
     std::expected<RunStats, std::string> stats = std::visit(

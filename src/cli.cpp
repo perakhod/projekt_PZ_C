@@ -28,6 +28,9 @@ po::options_description describe_options() {
             "katalog modelu sherpa-onnx (domyślnie: zmienna LIVESUBS_MODEL albo models/ obok programu)")
         ("fast,F", "szybszy model (wyprzedzenie 80 ms): słowa ok. 0,25 s wcześniej; "
                    "pobranie: cmake -DMODEL=fast -P cmake/download_model.cmake")
+        ("no-refine", "bez drugiego przejścia (Parakeet): mniej procesora, ale więcej błędów")
+        ("refine-model", po::value<std::string>(), "katalog modelu drugiego przejścia (domyślnie models/ obok "
+                                                   "modelu strumieniowego; pobranie: cmake -DMODEL=parakeet -P cmake/download_model.cmake)")
         ("output,o", po::value<std::string>(), "zapisz napisy do pliku (.srt, .vtt lub .txt)")
         ("format,f", po::value<std::string>(), "format pliku: srt, vtt, txt (domyślnie z rozszerzenia)")
         ("threads,t", po::value<int>()->default_value(2), "wątki procesora dla rozpoznawania (1–16)")
@@ -150,6 +153,8 @@ std::expected<Command, std::string> parse_command_line(std::span<const std::stri
     o.overlay_lines = *lines;
     o.overlay = vm.count("overlay") > 0;
     o.fast = vm.count("fast") > 0;
+    o.refine = vm.count("no-refine") == 0;
+    if (vm.count("refine-model") > 0) o.refine_model = vm["refine-model"].as<std::string>();
     if (o.fast && o.model_dir) return std::unexpected(std::string{"--fast wybiera model sam; nie łącz z --model"});
 
     if (vm.count("stop-after") > 0) {
