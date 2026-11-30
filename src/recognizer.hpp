@@ -84,6 +84,16 @@ struct RecognizerOptions {
     Millis onset{0};
 };
 
+/** Nazwa katalogu domyślnego modelu (FastConformer 480 ms, int8). */
+inline constexpr std::string_view kDefaultModel = "sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8";
+
+/**
+ * Katalog modelu, gdy nie podano go wprost: zmienna LIVESUBS_MODEL, potem
+ * models/<kDefaultModel> w bieżącym katalogu, obok programu i dwa poziomy
+ * wyżej (program w build/release). Gdy nigdzie go nie ma: models/<kDefaultModel>.
+ */
+[[nodiscard]] std::filesystem::path default_model_dir();
+
 /**
  * Opóźnienie wydania słowa zmierzone dla modeli strumieniowych w pracy
  * dyplomowej (mediana na mowie syntetycznej): FastConformer 0,41 s,

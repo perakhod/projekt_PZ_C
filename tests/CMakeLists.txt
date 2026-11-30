@@ -12,6 +12,7 @@ add_executable(livesubs_tests
     test_cli.cpp
     test_handle.cpp
     test_integration.cpp
+    test_pipeline.cpp
     test_sample_queue.cpp
     test_subtitles.cpp
     test_text.cpp

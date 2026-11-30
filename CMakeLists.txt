@@ -62,6 +62,37 @@ endif()
 target_link_libraries(livesubs PRIVATE livesubs_core livesubs_warnings)
 livesubs_copy_runtime(livesubs)
 
+# ── wersja okienkowa (Windows): Dear ImGui + Direct3D 11 ────────────────────
+if(WIN32)
+    # Dear ImGui (MIT), https://github.com/ocornut/imgui
+    FetchContent_Declare(imgui
+        URL https://github.com/ocornut/imgui/archive/refs/tags/v1.92.9b.tar.gz
+        URL_HASH SHA256=21d8a0a565e85dce943e375db00812c2f3f0ab21f3f0f7964e364a63422d7f99
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    FetchContent_MakeAvailable(imgui)
+    add_library(imgui STATIC
+        ${imgui_SOURCE_DIR}/imgui.cpp
+        ${imgui_SOURCE_DIR}/imgui_draw.cpp
+        ${imgui_SOURCE_DIR}/imgui_tables.cpp
+        ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp
+        ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp)
+    target_include_directories(imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+    target_link_libraries(imgui PUBLIC d3d11 dxgi d3dcompiler)
+
+    add_executable(livesubs-gui WIN32
+        src/gui/app.cpp
+        src/gui/dialogs.cpp
+        src/gui/engine.cpp
+        src/gui/gui_main.cpp
+        src/utf8.manifest)
+    target_link_libraries(livesubs-gui PRIVATE livesubs_core imgui livesubs_warnings ole32 shell32)
+    target_compile_definitions(livesubs-gui PRIVATE UNICODE _UNICODE)  # wersje „W” makr Windows (IDC_ARROW…)
+    livesubs_copy_runtime(livesubs-gui)
+    install(TARGETS livesubs-gui RUNTIME DESTINATION bin)
+endif()
+
 install(TARGETS livesubs RUNTIME DESTINATION bin)
 install(FILES ${SHERPA_ONNX_RUNTIME_DLLS} DESTINATION bin)
 

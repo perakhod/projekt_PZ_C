@@ -3,9 +3,10 @@
 //
 //   wątek audio (miniaudio) ──► SampleQueue ──► pętla rozpoznawania ──► terminal, plik napisów
 //
-// Zagadnienia C++ w tym pliku: koncepty (SampleSource, EventSink), szablony
-// o zmiennej liczbie argumentów i wyrażenia złożenia (rozsyłanie zdarzeń do
-// wielu odbiorców), std::variant + std::visit, std::expected, std::chrono.
+// Pętla rozpoznawania i odbiorcy wspólni z wersją okienkową: pipeline.hpp.
+// Zagadnienia C++ w tym pliku: std::variant + std::visit (rodzaj wejścia),
+// std::expected, zagnieżdżone lambdy generyczne (cztery zestawy odbiorców z
+// jednego szablonu run()), std::chrono.
 
 #include <algorithm>
 #include <atomic>
@@ -22,15 +23,12 @@
 #include "cli.hpp"
 #include "log.hpp"
 #include "overlay.hpp"
+#include "pipeline.hpp"
 #include "recognizer.hpp"
 #include "subtitles.hpp"
 #include "terminal.hpp"
 #include "text.hpp"
 #include "version.hpp"
-
-#if defined(_WIN32)
-#include <windows.h>
-#endif
 
 namespace livesubs {
 namespace {
@@ -41,13 +39,6 @@ std::atomic<bool> g_stop{false};
 
 extern "C" void on_interrupt(int) { g_stop.store(true); }
 
-/** Odbiorca zdarzeń rozpoznawania. */
-template <typename S>
-concept EventSink = requires(S s, const PartialText& p, const FinalUtterance& f) {
-    s.handle(p);
-    s.handle(f);
-};
-
 /** Terminal: tekst w trakcie i gotowe zdania. */
 struct TerminalSink {
     Terminal& terminal;
@@ -57,99 +48,7 @@ struct TerminalSink {
     }
 };
 
-/** Plik napisów: zdanie dzielone na bloki mieszczące się w limitach. */
-struct FileSink {
-    SubtitleFile& file;
-    CueLimits limits;
-    void handle(const PartialText&) {}
-    void handle(const FinalUtterance& f) {
-        for (const auto& cue : make_cues(f.words, limits)) file.write(cue);
-    }
-};
-
-/** Napisy na ekranie. */
-struct OverlaySink {
-    Overlay& overlay;
-    void handle(const PartialText& p) { overlay.show_partial(p.text); }
-    void handle(const FinalUtterance& f) { overlay.show_final(f.text()); }
-};
-
-/** Brak odbiorcy (np. bez pliku): zdarzenia ignorowane. */
-struct NullSink {
-    void handle(const PartialText&) {}
-    void handle(const FinalUtterance&) {}
-};
-
-static_assert(EventSink<TerminalSink> && EventSink<FileSink> && EventSink<OverlaySink> && EventSink<NullSink>);
-
-/** Każde zdarzenie trafia do wszystkich odbiorców (wyrażenie złożenia po przecinku). */
-template <EventSink... Sinks>
-void dispatch(const std::vector<RecognitionEvent>& events, Sinks&... sinks) {
-    for (const auto& event : events) {
-        std::visit([&](const auto& e) { (sinks.handle(e), ...); }, event);
-    }
-}
-
-struct RunStats {
-    Seconds audio{0};
-    Seconds wall{0};
-    Seconds max_lag{0};  // ile rozpoznawanie było najbardziej w tyle za dźwiękiem (na żywo)
-    std::size_t utterances = 0;
-};
-
-/** Pętla: próbki ze źródła -> rozpoznawanie -> odbiorcy, aż do końca danych lub Ctrl+C. */
-template <SampleSource Source, EventSink... Sinks>
-RunStats run(Source& source, Recognizer& recognizer, bool live, std::optional<std::chrono::seconds> stop_after,
-             Sinks&... sinks) {
-    std::vector<float> buffer(kSampleRate / 10);  // 0,1 s jak w rozszerzeniu z pracy dyplomowej
-    RunStats stats;
-    const auto started = Clock::now();
-    auto count = [&](const std::vector<RecognitionEvent>& ev) {
-        for (const auto& e : ev) stats.utterances += std::holds_alternative<FinalUtterance>(e) ? 1 : 0;
-    };
-    const auto deadline = stop_after ? started + *stop_after : Clock::time_point::max();
-    while (!g_stop.load() && !source.finished() && Clock::now() < deadline) {
-        const auto n = source.read(buffer);
-        if (n == 0) continue;
-        recognizer.accept(std::span{buffer}.first(n));
-        const auto events = recognizer.poll();
-        count(events);
-        dispatch(events, sinks...);
-        if (live) {
-            const Seconds lag = Clock::now() - started - Seconds{recognizer.audio_time().seconds()};
-            stats.max_lag = std::max(stats.max_lag, lag);
-        }
-    }
-    const auto tail = recognizer.finish();
-    count(tail);
-    dispatch(tail, sinks...);
-    stats.audio = Seconds{recognizer.audio_time().seconds()};
-    stats.wall = Clock::now() - started;
-    return stats;
-}
-
-std::filesystem::path executable_dir(const char* argv0) {
-#if defined(_WIN32)
-    wchar_t buf[MAX_PATH];
-    if (const auto n = GetModuleFileNameW(nullptr, buf, MAX_PATH); n > 0 && n < MAX_PATH) {
-        return std::filesystem::path{buf}.parent_path();
-    }
-#endif
-    return std::filesystem::absolute(argv0).parent_path();
-}
-
-/** Katalog modelu: --model, zmienna LIVESUBS_MODEL, models/<domyślny> w bieżącym katalogu lub obok programu. */
-std::filesystem::path resolve_model(const Options& o, const char* argv0) {
-    if (o.model_dir) return *o.model_dir;
-    if (const char* env = std::getenv("LIVESUBS_MODEL"); env && *env) return env;
-    constexpr std::string_view kDefault = "sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8";
-    for (const auto& base : {std::filesystem::current_path(), executable_dir(argv0), executable_dir(argv0) / ".." / "..",
-                             executable_dir(argv0) / ".."}) {
-        const auto candidate = base / "models" / kDefault;
-        if (std::filesystem::exists(candidate / "tokens.txt")) return candidate;
-    }
-    return std::filesystem::path{"models"} / kDefault;
-}
+static_assert(EventSink<TerminalSink>);
 
 int list_all_devices() {
     for (const auto [kind, title] : {std::pair{DeviceKind::playback, "Wyjścia (dla --source loopback):"},
@@ -165,11 +64,11 @@ int list_all_devices() {
     return 0;
 }
 
-int run_program(const Options& o, const char* argv0) {
+int run_program(const Options& o) {
     if (o.verbose) log::threshold() = log::Level::debug;
 
     // model
-    const auto model_dir = resolve_model(o, argv0);
+    const auto model_dir = o.model_dir.value_or(default_model_dir());
     auto files = ModelFiles::find(model_dir);
     if (!files) {
         log::error(files.error());
@@ -221,13 +120,15 @@ int run_program(const Options& o, const char* argv0) {
     // ekran albo konsola, do tego plik albo nic (cztery zestawy, jeden szablon)
     auto go = [&](auto& source, bool live) {
         log::info("Źródło: ", source.name(), live ? ". Zakończenie: Ctrl+C" : "");
+        const RunOptions run_options{live, o.stop_after};
+        auto interrupted = [] { return g_stop.load(); };
         auto with_file = [&](auto& screen) {
             if (file) {
                 FileSink to_file{*file, o.limits};
-                return run(source, *recognizer, live, o.stop_after, screen, to_file);
+                return run(source, *recognizer, run_options, interrupted, screen, to_file);
             }
             NullSink none;
-            return run(source, *recognizer, live, o.stop_after, screen, none);
+            return run(source, *recognizer, run_options, interrupted, screen, none);
         };
         if (overlay) {
             OverlaySink to_overlay{*overlay};
@@ -297,7 +198,7 @@ int main(int argc, char** argv) {
         case Action::run: break;
     }
     try {
-        return run_program(cmd->options, argv[0]);
+        return run_program(cmd->options);
     } catch (const std::exception& e) {
         log::error("nieoczekiwany wyjątek: ", e.what());
         return 70;  // EX_SOFTWARE

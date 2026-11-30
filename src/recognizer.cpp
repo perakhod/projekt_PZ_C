@@ -2,11 +2,16 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstdlib>
 #include <format>
 #include <ranges>
 
 #include "audio.hpp"
 #include "text.hpp"
+
+#if defined(_WIN32)
+#include <windows.h>
+#endif
 
 namespace livesubs {
 
@@ -66,6 +71,21 @@ std::expected<ModelFiles, std::string> ModelFiles::find(const fs::path& dir) {
     m.tokens = dir / "tokens.txt";
     m.name = fs::absolute(dir).filename().string();
     return m;
+}
+
+fs::path default_model_dir() {
+    if (const char* env = std::getenv("LIVESUBS_MODEL"); env && *env) return env;
+    fs::path exe_dir = fs::current_path();
+#if defined(_WIN32)
+    wchar_t buf[MAX_PATH];
+    if (const auto n = GetModuleFileNameW(nullptr, buf, MAX_PATH); n > 0 && n < MAX_PATH) exe_dir = fs::path{buf}.parent_path();
+#endif
+    for (const auto& base : {fs::current_path(), exe_dir, exe_dir / "..", exe_dir / ".." / ".."}) {
+        const auto candidate = base / "models" / kDefaultModel;
+        std::error_code ec;
+        if (fs::exists(candidate / "tokens.txt", ec)) return fs::weakly_canonical(candidate, ec);
+    }
+    return fs::path{"models"} / kDefaultModel;
 }
 
 Millis default_onset(std::string_view model_name) {
