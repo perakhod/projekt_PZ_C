@@ -29,4 +29,7 @@ target_compile_definitions(livesubs_tests PRIVATE
     LIVESUBS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 livesubs_copy_runtime(livesubs_tests)
 
+# Nazwy testów tylko ASCII: ctest poznaje je z wyjścia programu testów i dekoduje
+# je stroną kodową konsoli; polskie litery w konsoli z CP 866/1250 zmieniały się
+# w krzaki i żaden test nie pasował do własnej nazwy (polski opis: komentarz nad testem).
 catch_discover_tests(livesubs_tests DISCOVERY_MODE PRE_TEST)

@@ -65,7 +65,8 @@ static_assert(EventSink<Collect> && !ProgressSink<Collect> && ProgressSink<Colle
 
 }  // namespace
 
-TEST_CASE("pętla oddaje zdarzenia wszystkim odbiorcom i domyka rozpoznawanie", "[pipeline]") {
+// pętla oddaje zdarzenia wszystkim odbiorcom i domyka rozpoznawanie
+TEST_CASE("loop sends events to all sinks and finishes recognition", "[pipeline]") {
     FakeSource source{kSampleRate * 2};  // 2 s = 20 kawałków po 0,1 s
     FakeRecognizer rec;
     Collect a;
@@ -82,7 +83,8 @@ TEST_CASE("pętla oddaje zdarzenia wszystkim odbiorcom i domyka rozpoznawanie", 
     CHECK(stats.audio.count() == 2.0);
 }
 
-TEST_CASE("zatrzymanie z zewnątrz też domyka ostatnie zdanie", "[pipeline]") {
+// zatrzymanie z zewnątrz też domyka ostatnie zdanie
+TEST_CASE("external stop still finishes the last sentence", "[pipeline]") {
     FakeSource source{kSampleRate * 60};
     FakeRecognizer rec;
     Collect sink;
@@ -95,7 +97,8 @@ TEST_CASE("zatrzymanie z zewnątrz też domyka ostatnie zdanie", "[pipeline]") {
     CHECK_FALSE(source.finished());
 }
 
-TEST_CASE("limit czasu kończy pętlę", "[pipeline]") {
+// limit czasu kończy pętlę
+TEST_CASE("time limit ends the loop", "[pipeline]") {
     FakeSource source{kSampleRate * 3600};
     FakeRecognizer rec;
     NullSink none;

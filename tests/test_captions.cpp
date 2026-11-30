@@ -24,7 +24,8 @@ std::vector<std::string> line_words(const CaptionLine& l) {
 
 }  // namespace
 
-TEST_CASE("słowa dopisywane na końcu, wcześniejsze stoją w miejscu", "[captions]") {
+// słowa dopisywane na końcu, wcześniejsze stoją w miejscu
+TEST_CASE("new words are appended, placed words stay put", "[captions]") {
     auto b = board(2, 300.0f);
     const auto t0 = SteadyClock::now();
     b.partial("the cat", t0);
@@ -37,7 +38,8 @@ TEST_CASE("słowa dopisywane na końcu, wcześniejsze stoją w miejscu", "[capti
     CHECK(b.lines()[0].words[2].appeared == t0 + 100ms);
 }
 
-TEST_CASE("pełny wiersz: następne słowo w nowym, najstarszy wiersz odjeżdża", "[captions]") {
+// pełny wiersz: następne słowo w nowym, najstarszy wiersz odjeżdża
+TEST_CASE("full line: next word on a new line, oldest line scrolls away", "[captions]") {
     auto b = board(2);
     const auto t = SteadyClock::now();
     b.partial("aaaa bbbb cccc", t);          // 40+10+40 = 90, trzecie słowo już nie mieści się w 100
@@ -52,7 +54,8 @@ TEST_CASE("pełny wiersz: następne słowo w nowym, najstarszy wiersz odjeżdża
     for (const auto& l : b.lines()) CHECK(l.width <= 100.0f);
 }
 
-TEST_CASE("poprawione ostatnie słowo: reszta zostaje, chwila pojawienia się też", "[captions]") {
+// poprawione ostatnie słowo: reszta zostaje, chwila pojawienia się też
+TEST_CASE("revised last word keeps the rest and its appearance time", "[captions]") {
     auto b = board(2, 300.0f);
     const auto t0 = SteadyClock::now();
     b.partial("i want to hel", t0);
@@ -65,7 +68,8 @@ TEST_CASE("poprawione ostatnie słowo: reszta zostaje, chwila pojawienia się te
     CHECK(words[4].appeared == t0 + 200ms);
 }
 
-TEST_CASE("zdanie zakończone przygaszone, nowe od nowego wiersza gdy stary pełny", "[captions]") {
+// zdanie zakończone przygaszone, nowe od nowego wiersza gdy stary pełny
+TEST_CASE("finished sentence dimmed, next one on a new line when the old is full", "[captions]") {
     auto b = board();
     const auto t = SteadyClock::now();
     b.final("hello there friends", t);    // każde słowo w osobnym wierszu; ostatni „friends” = 70 (> 60 % ze 100)
@@ -80,7 +84,8 @@ TEST_CASE("zdanie zakończone przygaszone, nowe od nowego wiersza gdy stary peł
     CHECK_FALSE(b.lines().back().words[0].final);
 }
 
-TEST_CASE("krótkie zdanie po krótkim dzieli wiersz", "[captions]") {
+// krótkie zdanie po krótkim dzieli wiersz
+TEST_CASE("short sentence after a short one shares the line", "[captions]") {
     auto b = board();
     const auto t = SteadyClock::now();
     b.final("yes", t);                    // 30 z 100: wiersz niepełny
@@ -89,7 +94,8 @@ TEST_CASE("krótkie zdanie po krótkim dzieli wiersz", "[captions]") {
     CHECK(line_words(b.lines()[0]) == std::vector<std::string>{"Yes", "No"});
 }
 
-TEST_CASE("cofnięcie słów zdejmuje je z końca", "[captions]") {
+// cofnięcie słów zdejmuje je z końca
+TEST_CASE("withdrawn words are removed from the end", "[captions]") {
     auto b = board();
     const auto t = SteadyClock::now();
     b.partial("aaaa bbbb cccc dddd", t);
@@ -99,7 +105,8 @@ TEST_CASE("cofnięcie słów zdejmuje je z końca", "[captions]") {
     CHECK_THAT(b.lines()[0].width, Catch::Matchers::WithinAbs(90.0, 1e-4));
 }
 
-TEST_CASE("karaoke i płynność", "[captions]") {
+// karaoke i płynność
+TEST_CASE("karaoke highlight and easing", "[captions]") {
     const auto t = SteadyClock::now();
     CHECK(highlight(t, t) == 1.0f);
     CHECK_THAT(highlight(t, t + 350ms), Catch::Matchers::WithinAbs(0.5, 0.01));

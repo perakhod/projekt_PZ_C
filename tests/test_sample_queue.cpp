@@ -9,7 +9,8 @@
 
 using namespace livesubs;
 
-TEST_CASE("kolejka oddaje próbki w kolejności", "[queue]") {
+// kolejka oddaje próbki w kolejności
+TEST_CASE("queue returns samples in order", "[queue]") {
     SampleQueue<float> q{16};
     const std::array<float, 4> in{1, 2, 3, 4};
     q.push(in);
@@ -21,7 +22,8 @@ TEST_CASE("kolejka oddaje próbki w kolejności", "[queue]") {
     CHECK(q.available() == 0);
 }
 
-TEST_CASE("przepełnienie liczy zgubione próbki zamiast czekać", "[queue]") {
+// przepełnienie liczy zgubione próbki zamiast czekać
+TEST_CASE("overflow counts dropped samples instead of waiting", "[queue]") {
     SampleQueue<float> q{8};
     const std::vector<float> in(20, 0.5f);
     q.push(in);
@@ -29,7 +31,8 @@ TEST_CASE("przepełnienie liczy zgubione próbki zamiast czekać", "[queue]") {
     CHECK(q.dropped() > 0);
 }
 
-TEST_CASE("jeden producent i jeden konsument w osobnych wątkach", "[queue][threads]") {
+// jeden producent i jeden konsument w osobnych wątkach
+TEST_CASE("one producer and one consumer in separate threads", "[queue][threads]") {
     constexpr std::size_t total = 200'000;
     SampleQueue<double> q{total};  // dość miejsca: nic nie ginie
     std::jthread producer{[&] {

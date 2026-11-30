@@ -28,7 +28,8 @@ void fake_destroy(FakeHandle* h) {
 
 }  // namespace
 
-TEST_CASE("make_handle zwalnia uchwyt dokładnie raz", "[handle][metaprogramming]") {
+// make_handle zwalnia uchwyt dokładnie raz
+TEST_CASE("make_handle releases the handle exactly once", "[handle][metaprogramming]") {
     g_created = g_destroyed = 0;
     {
         auto h = make_handle<&fake_create, &fake_destroy>(7);
@@ -43,7 +44,8 @@ TEST_CASE("make_handle zwalnia uchwyt dokładnie raz", "[handle][metaprogramming
     CHECK(g_destroyed == 1);
 }
 
-TEST_CASE("błąd tworzenia daje pusty uchwyt bez zwalniania", "[handle]") {
+// błąd tworzenia daje pusty uchwyt bez zwalniania
+TEST_CASE("failed creation gives an empty handle, nothing released", "[handle]") {
     g_created = g_destroyed = 0;
     {
         auto h = make_handle<&fake_create, &fake_destroy>(-1);
@@ -52,21 +54,24 @@ TEST_CASE("błąd tworzenia daje pusty uchwyt bez zwalniania", "[handle]") {
     CHECK(g_destroyed == 0);
 }
 
-TEST_CASE("uchwyty są tylko przenoszalne", "[handle][type_traits]") {
+// uchwyty są tylko przenoszalne
+TEST_CASE("handles are move-only", "[handle][type_traits]") {
     using H = CHandle<FakeHandle, &fake_destroy>;
     STATIC_CHECK_FALSE(std::is_copy_constructible_v<H>);
     STATIC_CHECK(std::is_nothrow_move_constructible_v<H>);
     STATIC_CHECK(sizeof(H) == sizeof(FakeHandle*));  // deleter bez stanu nic nie kosztuje
 }
 
-TEST_CASE("liczba z wyniku JSON", "[recognizer]") {
+// liczba z wyniku JSON
+TEST_CASE("number from the JSON result", "[recognizer]") {
     CHECK(json_number(R"({"text": "hi", "start_time": 12.5, "x": 1})", "start_time") == 12.5);
     CHECK(json_number(R"({"start_time":0})", "start_time") == 0.0);
     CHECK_FALSE(json_number(R"({"text": "hi"})", "start_time").has_value());
     CHECK_FALSE(json_number(R"({"start_time": "abc"})", "start_time").has_value());
 }
 
-TEST_CASE("opóźnienie słów zależne od modelu", "[recognizer]") {
+// opóźnienie słów zależne od modelu
+TEST_CASE("word onset depends on the model", "[recognizer]") {
     using namespace std::chrono_literals;
     CHECK(default_onset("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8") == 410ms);
     CHECK(default_onset("sherpa-onnx-streaming-zipformer-en-2023-06-26") == 350ms);

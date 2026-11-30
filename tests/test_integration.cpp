@@ -43,7 +43,8 @@ std::size_t edit_distance(const std::vector<std::string>& a, const std::vector<s
 
 }  // namespace
 
-TEST_CASE("rozpoznanie nagrań testowych modelu", "[integration]") {
+// rozpoznanie nagrań testowych modelu
+TEST_CASE("recognises the model's test recordings", "[integration]") {
     const auto dir = model_dir();
     if (!fs::exists(dir / "tokens.txt") || !fs::exists(dir / "test_wavs" / "trans.txt")) {
         SKIP("brak modelu w " << dir.string());
