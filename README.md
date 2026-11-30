@@ -2,7 +2,8 @@
 
 **Napisy na żywo do angielskiej mowy** z dźwięku odtwarzanego na komputerze
 (np. filmu na YouTube w przeglądarce), z mikrofonu albo z pliku audio.
-Aplikacja konsolowa w C++23. Rozpoznawanie mowy działa **lokalnie, bez
+Program w C++23 w dwóch wersjach: **okienkowej** (`livesubs-gui.exe`) i
+**konsolowej** (`livesubs.exe`). Rozpoznawanie mowy działa **lokalnie, bez
 internetu**, strumieniowym modelem NVIDIA FastConformer uruchamianym przez
 bibliotekę [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Napisy można
 zapisać do pliku SRT, WebVTT albo tekstowego.
@@ -23,6 +24,25 @@ i filtruje szkodliwe treści: rozpoznawanie mowy pozwala oceniać nie tylko teks
 stron, ale też treści wideo i audio (np. YouTube). Ustawienia modelu
 (opóźnienie słów, 0,8 s ciszy na końcu, reguły końca zdania) pochodzą z
 pomiarów wykonanych w tej pracy.
+
+## Wersja okienkowa
+
+`build\release\livesubs-gui.exe` (albo przeciągnij plik audio na ikonę
+programu: zostanie od razu rozpoznany):
+
+* po lewej: źródło dźwięku (dźwięk komputera / mikrofon / plik, wybór
+  urządzenia), katalog modelu (z kontrolą, czy jest kompletny), pauza
+  kończąca zdanie, wątki, napisy na ekranie; przycisk **Start / Stop**;
+* po prawej: rozpoznany tekst – szary wiersz to zdanie w trakcie, białe to
+  zdania zakończone z czasem; **Zapisz napisy…** (SRT / WebVTT / TXT),
+  **Kopiuj tekst**, **Wyczyść**;
+* na dole pasek stanu: stan, źródło, ile dźwięku rozpoznano, opóźnienie,
+  postęp pliku;
+* pomoc w programie: menu **Pomoc → Jak używać** (F1) i **O programie**
+  (wersja, biblioteki, licencje), podpowiedzi „(?)” przy ustawieniach.
+
+Rozpoznawanie działa w osobnym wątku, więc okno nie zamarza (wczytanie
+modelu trwa ok. 1 s). Interfejs: Dear ImGui na Direct3D 11.
 
 ## Funkcje
 
@@ -55,6 +75,7 @@ pomiarów wykonanych w tej pracy.
 | **sherpa-onnx** (C API) + ONNX Runtime | 2.0.3 | Apache-2.0 / MIT | pobierane przez CMake (`cmake/Dependencies.cmake`) |
 | **miniaudio** | 0.11.26 | public domain / MIT-0 | pobierane przez CMake |
 | **Boost.Program_options**, **Boost.Lockfree** | 1.88 | BSL-1.0 | vcpkg (`vcpkg.json`) |
+| **Dear ImGui** (wersja okienkowa) | 1.92.9b | MIT | pobierane przez CMake |
 | **Catch2** (testy) | 3.8.1 | BSL-1.0 | pobierane przez CMake (`tests/CMakeLists.txt`) |
 | model NVIDIA FastConformer streaming, 480 ms, int8 | | CC BY 4.0 | `cmake -P cmake/download_model.cmake` (~100 MB) |
 
@@ -84,8 +105,11 @@ ctest --preset windows-release
 cmake -P cmake/download_model.cmake
 ```
 
-Program: `build\release\livesubs.exe` (biblioteki DLL sherpa-onnx są kopiowane
-obok).
+Programy: `build\release\livesubs-gui.exe` (okno) i `build\release\livesubs.exe`
+(konsola); biblioteki DLL sherpa-onnx są kopiowane obok.
+
+W PowerShell program z bieżącego katalogu uruchamia się z `.\` na początku:
+`.\build\release\livesubs.exe -h`.
 
 ## Użycie
 
@@ -127,7 +151,12 @@ napisów, 64 błędne opcje, 70 nieoczekiwany wyjątek.
 
 | Plik | Odpowiada za |
 |---|---|
-| `src/main.cpp` | pętla programu: źródło → rozpoznawanie → odbiorcy, Ctrl+C, statystyka |
+| `src/pipeline.hpp` | pętla wspólna dla obu wersji: źródło → rozpoznawanie → odbiorcy; koncepty |
+| `src/main.cpp` | wersja konsolowa: opcje, Ctrl+C, statystyka |
+| `src/gui/gui_main.cpp` | wersja okienkowa: okno Win32, Direct3D 11, czcionka, pętla klatek |
+| `src/gui/app.*` | interfejs (ustawienia, tekst, pasek stanu, pomoc, „O programie”) |
+| `src/gui/engine.*` | rozpoznawanie w osobnym wątku, stan dla okna |
+| `src/gui/dialogs.*` | okna wyboru pliku i katalogu Windows |
 | `src/cli.*` | opcje wiersza poleceń (Boost.Program_options), pomoc |
 | `src/audio.*`, `src/miniaudio_impl.cpp` | źródła dźwięku (loopback, mikrofon, plik), lista urządzeń |
 | `src/sample_queue.hpp` | kolejka próbek między wątkami (Boost.Lockfree) |
@@ -158,12 +187,13 @@ Decyzje, które wyszły z testów:
 
 | Zagadnienie | Gdzie |
 |---|---|
-| **Koncepty** | `SampleSource` (`audio.hpp`), `SubtitleFormat` (`subtitles.hpp`), `EventSink` (`main.cpp`), `std::floating_point` w `SampleQueue`, `requires` w `text::join` i `make_handle` |
+| **Koncepty** | `SampleSource` (`audio.hpp`), `SpeechRecognizer`, `EventSink`, `ProgressSink` (`pipeline.hpp`; atrapy w `test_pipeline.cpp` spełniają te same koncepty), `SubtitleFormat` (`subtitles.hpp`), `std::predicate`, `std::floating_point` w `SampleQueue`, `if constexpr (ProgressSink<…>)` w `report()`, `requires` w `text::join` i `make_handle` |
 | **std::expected** | błędy bez wyjątków: `Timecode::parse`, `ModelFiles::find`, `Recognizer::create`, `LiveSource/FileSource::open`, `SubtitleFile::open`, `parse_command_line` |
 | **std::variant** | `InputSpec` (loopback / mikrofon / plik), `AnyFormat` (SRT / VTT / tekst), `RecognitionEvent`; `std::visit` z pomocnikiem `overloaded` |
 | **std::chrono** | `Timecode` (`hh_mm_ss`, `round`, `floor`), odtwarzanie pliku w tempie rzeczywistym (`sleep_until`), dopełnianie ciszy, `--stop-after`, chowanie napisów na ekranie po ciszy, pomiar opóźnienia i RTF |
-| Szablony wariadyczne i wyrażenia złożenia | `log::concat` (`(os << ... << args)`), `dispatch` (`(sinks.handle(e), ...)`), `overloaded` |
-| Doskonałe przekazywanie | `log::write/info/…`, `make_handle` |
+| Szablony wariadyczne i wyrażenia złożenia | `log::concat` (`(os << ... << args)`), `dispatch` (`(sinks.handle(e), ...)`), `report`, `overloaded`, `run(…, Sinks&...)` |
+| Doskonałe przekazywanie | `log::write/info/…`, `make_handle`, warunek zatrzymania w `run()`, `Engine::read(F&&)` |
+| Wątki (dodatkowo) | `std::jthread` + `std::stop_token` (przycisk Stop, okno napisów), `std::stop_callback`, `std::promise` (błąd z wątku okna) |
 | Cechy typów i metaprogramowanie | `make_handle` (`std::invoke_result_t`, `std::remove_pointer_t`, `std::is_pointer_v`), `CHandle<T, auto Destroy>`; `static_assert` z `std::is_trivially_copyable_v` w `SampleQueue` |
 | Literały | literał użytkownika `"00:01:02,500"_tc` sprawdzany w czasie kompilacji (`consteval`), literały surowe `R"(…)"` w pomocy, `std::chrono_literals` |
 | Zakresy i widoki | `text::split_words` (`views::split`, `transform`, `filter`, `ranges::to`), `std::span`, `views::transform(&Word::text)` |
@@ -173,7 +203,7 @@ Decyzje, które wyszły z testów:
 
 ## Testy
 
-38 przypadków testowych (Catch2) w `tests/`:
+41 przypadków testowych (Catch2) w `tests/`:
 
 * `test_timecode` – formatowanie, analiza, literał `_tc` (w tym `static_assert`), porównania;
 * `test_text` – słowa, wielkie litery, łamanie wierszy, UTF-8, liczebniki;
@@ -181,6 +211,8 @@ Decyzje, które wyszły z testów:
 * `test_cli` – opcje, wartości domyślne, komunikaty błędów;
 * `test_sample_queue` – kolejność, przepełnienie, producent i konsument w osobnych wątkach;
 * `test_handle` – RAII dla uchwytów z C na „udawanej” bibliotece, cechy typów;
+* `test_pipeline` – pętla programu z atrapami źródła i rozpoznawania: zdarzenia do
+  wszystkich odbiorców, postęp tylko do chętnych, zatrzymanie domyka zdanie;
 * `test_integration` – prawdziwy model na nagraniu z jego archiwum (WER < 25 %;
   pomijany, gdy modelu nie pobrano).
 
@@ -209,6 +241,7 @@ komputerze. Odpowiedzialność za projekt ponosi autor.
 ## Licencje komponentów
 
 sherpa-onnx: Apache-2.0; ONNX Runtime: MIT; miniaudio: public domain / MIT-0;
+Dear ImGui: MIT (okno oparte na przykładzie `example_win32_directx11`);
 Boost: Boost Software License 1.0; Catch2: Boost Software License 1.0; model
 NVIDIA FastConformer: CC BY 4.0 (NVIDIA, konwersja ONNX: k2-fsa/sherpa-onnx);
 model k2 Zipformer: Apache-2.0. Modele nie są częścią repozytorium, pobiera je
