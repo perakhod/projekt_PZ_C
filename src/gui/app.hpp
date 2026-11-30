@@ -15,6 +15,7 @@
 #include "audio.hpp"
 #include "captions.hpp"
 #include "engine.hpp"
+#include "refiner.hpp"
 
 namespace livesubs::gui {
 
@@ -64,6 +65,8 @@ private:
     bool overlay_ = false;
     bool refine_ = true;
     bool refine_available_ = false;
+    bool gpu_ = true;
+    bool gpu_available_ = directml_available();
     int font_px_ = 32;
     int lines_ = 2;
 

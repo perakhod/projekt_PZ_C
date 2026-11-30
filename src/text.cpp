@@ -33,7 +33,10 @@ std::string continuation_case(std::string_view s) {
 
 std::string sentence_case(std::string_view s) {
     auto out = continuation_case(s);
-    if (!out.empty() && std::islower(static_cast<unsigned char>(out[0]))) {
+    // tekst z wielkimi literami (drugie przejście) ma już poprawną pisownię: zdanie
+    // zaczynające się małą literą to dalszy ciąg poprzedniego („…but | no, I don't”)
+    const bool cased = std::ranges::any_of(s, [](char c) { return std::isupper(static_cast<unsigned char>(c)) != 0; });
+    if (!cased && !out.empty() && std::islower(static_cast<unsigned char>(out[0]))) {
         out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
     }
     return out;

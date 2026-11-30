@@ -19,6 +19,8 @@ TEST_CASE("word split skips extra spaces", "[text]") {
 TEST_CASE("capitalisation of model text", "[text]") {
     CHECK(text::sentence_case("i think i'm fine") == "I think I'm fine");
     CHECK(text::sentence_case("  what   did i say ") == "What did I say");
+    // tekst już z wielkimi literami (Parakeet): bez zmian, także mała litera na początku
+    CHECK(text::sentence_case("no, I don't have it.") == "no, I don't have it.");
     CHECK(text::sentence_case("") == "");
     // „i” w środku słowa zostaje
     CHECK(text::sentence_case("it is in italy") == "It is in italy");

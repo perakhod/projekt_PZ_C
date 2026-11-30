@@ -4,7 +4,30 @@
 
 #include "audio.hpp"
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 namespace livesubs {
+
+bool directml_available() {
+#ifdef _WIN32
+    wchar_t path[MAX_PATH];
+    const DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    if (n == 0 || n == MAX_PATH) return false;
+    return std::filesystem::exists(std::filesystem::path{path}.parent_path() / "DirectML.dll");
+#else
+    return false;
+#endif
+}
+
+std::filesystem::path refiner_dir(const std::filesystem::path& models, bool gpu) {
+    // fp16 tylko z DirectML: procesor (ONNX Runtime CPU) nie liczy tego modelu
+    if (gpu && directml_available() && std::filesystem::exists(models / kRefinerModelGpu / "tokens.txt")) {
+        return models / kRefinerModelGpu;
+    }
+    return models / kRefinerModel;
+}
 
 namespace {
 
@@ -17,7 +40,7 @@ inline void destroy_result(const SherpaOnnxOfflineRecognizerResult* r) { SherpaO
 
 }  // namespace
 
-std::expected<Refiner, std::string> Refiner::create(const ModelFiles& files, int threads) {
+std::expected<Refiner, std::string> Refiner::create(const ModelFiles& files, int threads, const std::string& provider) {
     const auto encoder = files.encoder.string();
     const auto decoder = files.decoder.string();
     const auto joiner = files.joiner.string();
@@ -31,7 +54,7 @@ std::expected<Refiner, std::string> Refiner::create(const ModelFiles& files, int
     cfg.model_config.transducer.joiner = joiner.c_str();
     cfg.model_config.tokens = tokens.c_str();
     cfg.model_config.num_threads = threads;
-    cfg.model_config.provider = "cpu";
+    cfg.model_config.provider = provider.c_str();
     cfg.model_config.model_type = "nemo_transducer";
     cfg.decoding_method = "greedy_search";
 

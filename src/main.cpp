@@ -81,6 +81,13 @@ int run_program(const Options& o) {
     }
     const auto onset = o.onset_ms ? Millis{*o.onset_ms} : default_onset(files->name);
     const auto load_start = Clock::now();
+    // model strumieniowy zawsze na procesorze: jest mały (RTF 0,04), a strumieniowy
+    // FastConformer na DirectML nie wydaje słów; karta graficzna liczy drugie przejście
+    if (o.gpu && !directml_available()) {
+        log::warn("--gpu: ten sherpa-onnx nie ma DirectML (brak DirectML.dll obok programu), liczy procesor; "
+                  "zob. README, „Karta graficzna”");
+    }
+    const std::string provider = o.gpu && directml_available() ? "directml" : "cpu";
     auto recognizer = Recognizer::create({*files, o.threads, static_cast<float>(o.pause), 20.0f, onset});
     if (!recognizer) {
         log::error(recognizer.error());
@@ -93,19 +100,19 @@ int run_program(const Options& o) {
     // drugie przejście: dokładniejsze zdania, jeśli jest model Parakeet
     std::optional<Refiner> refiner;
     if (o.refine) {
-        const auto dir = o.refine_model.value_or(model_dir.parent_path() / kRefinerModel);
+        const auto dir = o.refine_model.value_or(refiner_dir(model_dir.parent_path(), o.gpu));
         if (auto rf = ModelFiles::find(dir); !rf) {
             log::warn("bez drugiego przejścia (więcej błędów): brak modelu ", dir.string(),
                       "; pobierz: cmake -DMODEL=parakeet -P cmake/download_model.cmake");
         } else {
             const auto start = Clock::now();
-            auto created = Refiner::create(*rf, o.threads);
+            auto created = Refiner::create(*rf, o.threads, provider);
             if (!created) {
                 log::error(created.error());
                 return 2;
             }
             refiner.emplace(std::move(*created));
-            log::info("Drugie przejście: ", rf->name, " (wczytany w ",
+            log::info("Drugie przejście: ", rf->name, provider == "directml" ? " na karcie graficznej" : "", " (wczytany w ",
                       std::chrono::duration_cast<Millis>(Clock::now() - start).count(), " ms)");
         }
     }
@@ -165,9 +172,10 @@ int run_program(const Options& o) {
             return with_file(to_terminal);
         };
         if (refiner) {
-            TwoPass two{std::move(*recognizer), std::move(*refiner), kRefinerOnset};
+            TwoPass two{std::move(*recognizer), std::move(*refiner), kRefinerOnset, run_options.live};
             auto stats = with_recognizer(two);
-            log::debug("drugie przejście: poprawione zdania ", two.refined(), ", bez zmian ", two.kept());
+            log::debug("drugie przejście: poprawione zdania ", two.refined(), ", bez zmian ", two.kept(),
+                       ", podgląd zdania w trakcie ", two.live_updates(), " razy");
             return stats;
         }
         return with_recognizer(*recognizer);

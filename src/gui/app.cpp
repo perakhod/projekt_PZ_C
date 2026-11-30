@@ -119,8 +119,9 @@ void App::find_models() {
     std::error_code ec;
     const auto root = std::filesystem::path{model_dir_}.parent_path();
     for (const auto& entry : std::filesystem::directory_iterator(root, ec)) {
-        // Parakeet to model drugiego przejścia (nie-strumieniowy): nie na tę listę
-        if (entry.path().filename() == kRefinerModel) continue;
+        // tylko modele strumieniowe; Parakeet (drugie przejście) nie na tę listę
+        const auto name = entry.path().filename().string();
+        if (!name.contains("streaming") || name.contains("non-streaming")) continue;
         if (entry.is_directory(ec) && std::filesystem::exists(entry.path() / "tokens.txt", ec)) {
             models_.emplace_back(model_label(entry.path().filename().string()), entry.path().string());
         }
@@ -265,13 +266,23 @@ void App::settings_panel() {
     refine_available_ = std::filesystem::exists(std::filesystem::path{model_dir_}.parent_path() / kRefinerModel / "tokens.txt");
     ImGui::BeginDisabled(!refine_available_);
     bool refine = refine_ && refine_available_;
-    if (ImGui::Checkbox("Dokładniejsze zdania (Parakeet)", &refine)) refine_ = refine;
+    if (ImGui::Checkbox("Dokładniejsze napisy (Parakeet)", &refine)) refine_ = refine;
     ImGui::EndDisabled();
-    help_marker("Drugie przejście jak w pracy dyplomowej: zakończone zdanie jest rozpoznawane jeszcze raz, w całości, "
-                "dokładniejszym modelem NVIDIA Parakeet. Błędów wyraźnie mniej (na zebraniach AMI 15 zamiast 26 %, mniej pominiętych słów), "
-                "z interpunkcją i wielkimi literami. Zdanie w trakcie pokazuje szybki model, po pauzie zastępuje je "
-                "poprawiona wersja. Model ok. 480 MB: cmake -DMODEL=parakeet -P cmake/download_model.cmake");
+    help_marker("Drugie przejście jak w pracy dyplomowej: mowa jest rozpoznawana jeszcze raz dokładniejszym "
+                "modelem Parakeet Ultra (NVIDIA Parakeet dotrenowany przez Moondream). Zdanie w trakcie jest "
+                "poprawiane co ok. 1 s, zakończone – w całości po pauzie; najnowsze słowa dopisuje szybki model. "
+                "Błędów prawie o połowę mniej (zebrania AMI: 13 zamiast 26 %), z interpunkcją i wielkimi literami. "
+                "Model ok. 490 MB: cmake -DMODEL=parakeet -P cmake/download_model.cmake");
     if (!refine_available_) ImGui::TextColored(kYellow, "Brak modelu Parakeet (zob. „?”)");
+    ImGui::BeginDisabled(!refine_available_ || !gpu_available_);
+    bool gpu = gpu_ && gpu_available_;
+    if (ImGui::Checkbox("Karta graficzna (DirectML)", &gpu)) gpu_ = gpu;
+    ImGui::EndDisabled();
+    help_marker(gpu_available_
+                    ? "Drugie przejście (Parakeet) liczone na karcie graficznej: procesor zostaje wolny dla filmu, "
+                      "poprawki pojawiają się szybciej. Działa z kartami AMD, NVIDIA i Intel (DirectML)."
+                    : "Ta wersja programu jest zbudowana z sherpa-onnx bez DirectML, więc liczy tylko procesor. "
+                      "Wersję z kartą graficzną buduje się według README (sekcja „Karta graficzna”).");
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.55f);
     ImGui::SliderFloat("Pauza kończąca zdanie", &pause_, 0.2f, 2.0f, "%.1f s");
     help_marker("Po tylu sekundach ciszy zdanie uznaje się za zakończone. Krócej: zdania szybciej się "
@@ -408,6 +419,7 @@ void App::start() {
     cfg.pause = pause_;
     cfg.overlay = overlay_;
     cfg.refine = refine_ && refine_available_;
+    cfg.gpu = gpu_ && gpu_available_;
     cfg.overlay_options = {font_px_, lines_, std::chrono::milliseconds{4000}};
     notice_.clear();
     engine_.start(std::move(cfg));
@@ -454,11 +466,12 @@ void App::help_window() {
         ImGui::SeparatorText("Co robi program");
         ImGui::TextUnformatted(
             "LiveSubs na bieżąco zamienia angielską mowę na napisy. Rozpoznawanie działa na tym komputerze, "
-            "bez internetu (model NVIDIA FastConformer, biblioteka sherpa-onnx).");
+            "bez internetu: szybki model NVIDIA FastConformer wypisuje słowa od razu, a dokładniejszy Parakeet Ultra "
+            "poprawia je co ok. 1 s (biblioteka sherpa-onnx).");
         ImGui::SeparatorText("Krok po kroku");
         bullet("Wybierz źródło dźwięku: dźwięk komputera (np. film na YouTube), mikrofon albo plik.");
         bullet("Naciśnij Start. Model wczytuje się ok. 1 s, potem tekst pojawia się po prawej.");
-        bullet("Szary wiersz to zdanie w trakcie: zmienia się, dopóki mówca nie zrobi pauzy. "
+        bullet("Szary wiersz to zdanie w trakcie: jest poprawiane, dopóki mówca nie zrobi pauzy. "
                           "Białe wiersze to zdania zakończone, z czasem od początku nagrania.");
         bullet("„Pokazuj napisy na ekranie” daje pasek z napisami nad filmem, także na pełnym ekranie.");
         bullet("Stop kończy rozpoznawanie (ostatnie zdanie zostaje domknięte).");
@@ -469,10 +482,12 @@ void App::help_window() {
                           "cmake -P cmake/download_model.cmake w katalogu projektu albo wskaż katalog przyciskiem Zmień….");
         bullet("Brak tekstu przy „dźwięku komputera”: wybierz urządzenie, na którym naprawdę gra dźwięk "
                           "(lista urządzeń, przycisk Odśwież po podłączeniu słuchawek).");
-        bullet("Napisy się spóźniają lub gubi się dźwięk: zwiększ liczbę wątków.");
+        bullet("Napisy się spóźniają lub gubi się dźwięk: zwiększ liczbę wątków, włącz „Karta graficzna” "
+                          "(wersja z build_gpu.bat) albo wyłącz „Dokładniejsze napisy”.");
         ImGui::SeparatorText("Ograniczenia");
-        ImGui::TextUnformatted("Tylko język angielski. Model nie wstawia interpunkcji. Napisy pojawiają się ok. 0,5–1 s "
-                               "po wypowiedzeniu słów (model musi usłyszeć kawałek dalej).");
+        ImGui::TextUnformatted("Tylko język angielski. Interpunkcję wstawia tylko Parakeet (najnowsze słowa są bez niej). "
+                               "Napisy pojawiają się ok. 0,5–1 s po wypowiedzeniu słów (model musi usłyszeć "
+                               "kawałek dalej).");
         ImGui::SeparatorText("Skróty");
         ImGui::TextUnformatted("F1 – ta pomoc,  Ctrl+S – zapis napisów,  Alt+F4 – zakończenie.");
         ImGui::PopTextWrapPos();
@@ -494,6 +509,8 @@ void App::about_window() {
             const char* rows[][2] = {
                 {"sherpa-onnx 2.0.3 + ONNX Runtime", "Apache-2.0 / MIT"},
                 {"model NVIDIA FastConformer streaming", "CC BY 4.0"},
+                {"model Parakeet Ultra (Moondream, na bazie NVIDIA Parakeet v3)", "CC BY 4.0"},
+                {"model NVIDIA Parakeet TDT 0.6B v2 fp16 (karta graficzna)", "CC BY 4.0"},
                 {"miniaudio 0.11.26", "public domain / MIT-0"},
                 {"Dear ImGui 1.92.9b", "MIT"},
                 {"Boost.Program_options, Boost.Lockfree", "BSL-1.0"},

@@ -3,9 +3,12 @@
 // UpdateLayeredWindow. Wątek okna ma własną pętlę komunikatów; wątek
 // rozpoznawania tylko dokłada zdarzenia do kolejki pod muteksem i budzi okno.
 //
-// Układ tekstu: CaptionBoard (captions.hpp) – stała ramka, tekst od lewej,
-// słowa nie skaczą, pełny wiersz płynnie odjeżdża w górę, najnowsze słowa
-// wyróżnione jak w karaoke, po ciszy napisy łagodnie gasną.
+// Układ tekstu: CaptionBoard (captions.hpp) – tekst od lewej od stałej
+// krawędzi, słowa nie skaczą, pełny wiersz płynnie odjeżdża w górę, najnowsze
+// słowa wyróżnione jak w karaoke, po ciszy napisy łagodnie gasną. Tło
+// obejmuje tylko tekst (wysokość według zajętych wierszy, szerokość według
+// najdłuższego) i płynnie zmienia rozmiar; stała duża ramka z jednym krótkim
+// zdaniem na dole wyglądała jak pusty prostokąt.
 
 #include "overlay.hpp"
 
@@ -40,6 +43,7 @@ constexpr wchar_t kClassName[] = L"LiveSubsOverlay";
 constexpr auto kScrollTime = 260ms;    // przewinięcie wiersza w górę
 constexpr auto kWordFadeIn = 140ms;    // pojawienie się słowa
 constexpr auto kFadeOut = 500ms;       // gaśnięcie po ciszy
+constexpr float kBoxEase = 0.09f;      // stała czasu zmiany rozmiaru tła, s
 
 std::wstring widen(std::string_view s) {
     if (s.empty()) return {};
@@ -57,9 +61,11 @@ float fraction(SteadyClock::duration elapsed, SteadyClock::duration total) {
     return std::clamp(std::chrono::duration<float>(elapsed).count() / std::chrono::duration<float>(total).count(), 0.0f, 1.0f);
 }
 
-// kolory: zdanie w trakcie białe, zakończone lekko przygaszone, najnowsze słowa żółte (karaoke)
+// kolory: tekst biały (zakończone zdania tylko odrobinę ciemniejsze – szare
+// były słabo czytelne na jasnym obrazie), najnowsze słowa żółte (karaoke)
 constexpr D2D1_COLOR_F kCurrent{1.0f, 1.0f, 1.0f, 1.0f};
-constexpr D2D1_COLOR_F kFinished{0.80f, 0.82f, 0.86f, 1.0f};
+constexpr D2D1_COLOR_F kFinished{0.95f, 0.95f, 0.95f, 1.0f};
+constexpr D2D1_COLOR_F kShadow{0.0f, 0.0f, 0.0f, 0.9f};
 constexpr D2D1_COLOR_F kHighlight{1.0f, 0.84f, 0.28f, 1.0f};
 
 }  // namespace
@@ -86,6 +92,9 @@ struct Overlay::Impl {
     UINT dpi = 0;
     bool visible = false;
     UINT timer_ms = 0;
+    // tło: bieżący rozmiar (płynnie dąży do rozmiaru tekstu)
+    float box_w = 0, box_h = 0;
+    SteadyClock::time_point last_frame{};
 
     std::jthread thread;
 
@@ -207,6 +216,7 @@ struct Overlay::Impl {
     void hide() {
         if (visible) ShowWindow(hwnd, SW_HIDE);
         visible = false;
+        box_w = box_h = 0;  // po ponownym pokazaniu tło od razu w rozmiarze tekstu
         set_timer(200);
     }
 
@@ -257,9 +267,37 @@ struct Overlay::Impl {
         const float offset = line_h * (1.0f - ease_out(scroll_t));
         bool animating = scroll_t < 1.0f || alpha < 1.0f;
 
-        draw(w, h, pos, [&](ID2D1RenderTarget* rt, ID2D1SolidColorBrush* brush) {
-            rt->PushAxisAlignedClip(D2D1::RectF(0, pad_y * 0.5f, static_cast<float>(w), static_cast<float>(h) - pad_y * 0.5f),
+        // tło według tekstu: zajęte wiersze (bez odjeżdżającego) i najdłuższy z nich
+        std::size_t used = 0;
+        float text_w = 0;
+        for (std::size_t k = 0; k < lines.size() && used < layout.lines; ++k) {
+            const auto& line = lines[lines.size() - 1 - k];
+            if (line.words.empty()) continue;
+            ++used;
+            text_w = std::max(text_w, line.width);
+        }
+        const float target_w = std::min(static_cast<float>(w), text_w + 2 * pad_x + font * 0.3f);
+        const float target_h = static_cast<float>(std::max<std::size_t>(used, 1)) * line_h + 2 * pad_y;
+        if (box_w <= 0) {
+            box_w = target_w;
+            box_h = target_h;
+        } else {
+            const float dt = std::chrono::duration<float>(now - last_frame).count();
+            const float k = 1.0f - std::exp(-std::max(dt, 0.0f) / kBoxEase);
+            box_w += (target_w - box_w) * k;
+            box_h += (target_h - box_h) * k;
+            if (std::abs(target_w - box_w) < 0.5f) box_w = target_w;
+            if (std::abs(target_h - box_h) < 0.5f) box_h = target_h;
+        }
+        last_frame = now;
+        animating = animating || box_w != target_w || box_h != target_h;
+        const float box_top = static_cast<float>(h) - box_h;
+
+        draw(w, h, pos, D2D1::RectF(0, box_top, box_w, static_cast<float>(h)),
+             [&](ID2D1RenderTarget* rt, ID2D1SolidColorBrush* brush) {
+            rt->PushAxisAlignedClip(D2D1::RectF(0, box_top + pad_y * 0.5f, box_w, static_cast<float>(h) - pad_y * 0.5f),
                                     D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            const float shadow = std::max(1.0f, font * 0.05f);
             // wiersze od dołu: ostatni w najniższym rzędzie, tak jak w telewizji
             const auto n = lines.size();
             for (std::size_t k = 0; k < n; ++k) {
@@ -273,10 +311,17 @@ struct Overlay::Impl {
                     const float hl = highlight(word.appeared, now);
                     const float in = fraction(now - word.appeared, kWordFadeIn);
                     animating = animating || hl > 0.0f || in < 1.0f;
-                    auto c = mix(word.final ? kFinished : kCurrent, kHighlight, hl);
-                    c.a = alpha * row_alpha * in;
-                    brush->SetColor(c);
+                    const float a = alpha * row_alpha * in;
                     const auto text = widen(word.text);
+                    // cień pod literami: czytelność na jasnym obrazie
+                    auto sc = kShadow;
+                    sc.a *= a;
+                    brush->SetColor(sc);
+                    rt->DrawText(text.data(), static_cast<UINT32>(text.size()), format.Get(),
+                                  D2D1::RectF(x + shadow, y + shadow, x + shadow + word.width + font, y + shadow + line_h), brush);
+                    auto c = mix(word.final ? kFinished : kCurrent, kHighlight, hl);
+                    c.a = a;
+                    brush->SetColor(c);
                     rt->DrawText(text.data(), static_cast<UINT32>(text.size()), format.Get(),
                                   D2D1::RectF(x, y, x + word.width + font, y + line_h), brush);
                     x += word.width + layout.space;
@@ -289,7 +334,7 @@ struct Overlay::Impl {
     }
 
     template <typename DrawText>
-    void draw(int w, int h, POINT pos, DrawText&& draw_text, float alpha) {
+    void draw(int w, int h, POINT pos, D2D1_RECT_F box, DrawText&& draw_text, float alpha) {
         // bitmapa 32-bitowa z kanałem alfa (wstępnie przemnożonym) jako tło okna
         BITMAPINFO bi{};
         bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
@@ -316,8 +361,7 @@ struct Overlay::Impl {
             rt->Clear(D2D1::ColorF(0, 0, 0, 0));
             rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);  // przezroczyste tło: bez ClearType
             const float r = pad_y;
-            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(0, 0, static_cast<float>(w), static_cast<float>(h)), r, r),
-                                     bg.Get());
+            rt->FillRoundedRectangle(D2D1::RoundedRect(box, r, r), bg.Get());
             std::forward<DrawText>(draw_text)(rt.Get(), brush.Get());
             rt->EndDraw();
         }

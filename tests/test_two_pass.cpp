@@ -144,3 +144,42 @@ TEST_CASE("second pass also covers the gap before a sentence", "[two_pass]") {
     REQUIRE(f != nullptr);
     CHECK(f->text() == "early late");
 }
+
+// na żywo: zdanie w trakcie pokazuje już tekst drugiego modelu
+TEST_CASE("live mode shows the second pass for the sentence in progress", "[two_pass]") {
+    FakeSecond second{{word("Hello", Timecode{100ms}, Timecode{400ms}), word("there.", Timecode{500ms}, Timecode{800ms})}};
+    TwoPass two{FakeFirst{}, second, Millis{0}, true};
+    std::vector<float> half_second(kSampleRate / 2, 0.0f);  // zdanie jeszcze trwa
+    two.accept(half_second);
+    std::vector<std::string> partials;
+    for (const auto& e : two.poll()) {
+        if (const auto* p = std::get_if<PartialText>(&e)) partials.push_back(p->text);
+    }
+    REQUIRE(partials.size() == 2);
+    CHECK(partials.front() == "one");     // model strumieniowy
+    CHECK(partials.back() == "Hello");    // drugi model: słowa o środku przed „teraz” (0,5 s)
+    CHECK(two.live_updates() >= 1);
+}
+
+// na żywo: model strumieniowy dopisuje tylko słowa zaczęte po zasięgu drugiego modelu
+TEST_CASE("live text adds only streaming words newer than the second pass", "[two_pass]") {
+    struct WordsFirst {  // zdanie w trakcie: „hello there friend” z czasami słów
+        std::size_t samples = 0;
+        void accept(std::span<const float> s) { samples += s.size(); }
+        std::vector<RecognitionEvent> poll() {
+            return {PartialText{"hello there friend",
+                                {word("hello", Timecode{100ms}, Timecode{300ms}), word("there", Timecode{330ms}, Timecode{400ms}),
+                                 word("friend", Timecode{400ms}, Timecode{500ms})}}};
+        }
+        std::vector<RecognitionEvent> finish() { return {}; }
+        [[nodiscard]] Timecode audio_time() const { return Timecode::from_seconds(static_cast<double>(samples) / kSampleRate); }
+    };
+    // drugi model słyszy do 0,5 s; słowo zaczęte po 0,35 s (0,5 − 0,15) zostawia strumieniowemu
+    FakeSecond second{{word("Hello,", Timecode{100ms}, Timecode{300ms}), word("there", Timecode{320ms}, Timecode{460ms})}};
+    TwoPass two{WordsFirst{}, second, Millis{0}, true};
+    two.accept(std::vector<float>(kSampleRate / 2, 0.0f));
+    const auto events = two.poll();
+    const auto* p = std::get_if<PartialText>(&events.back());
+    REQUIRE(p != nullptr);
+    CHECK(p->text == "Hello, there friend");  // bez powtórzonego „there”
+}

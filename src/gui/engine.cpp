@@ -108,10 +108,10 @@ void Engine::work(std::stop_token stop, EngineConfig config) {
     std::optional<Refiner> refiner;
     if (config.refine) {
         update([](EngineView& v) { v.message = "Wczytywanie modelu drugiego przejścia…"; });
-        auto rf = ModelFiles::find(config.model_dir.parent_path() / kRefinerModel);
+        auto rf = ModelFiles::find(refiner_dir(config.model_dir.parent_path(), config.gpu));
         if (!rf) return fail("brak modelu drugiego przejścia (Parakeet): pobierz go poleceniem "
-                             "cmake -DMODEL=parakeet -P cmake/download_model.cmake albo wyłącz „Dokładniejsze zdania”");
-        auto created = Refiner::create(*rf, config.threads);
+                             "cmake -DMODEL=parakeet -P cmake/download_model.cmake albo wyłącz „Dokładniejsze napisy”");
+        auto created = Refiner::create(*rf, config.threads, config.gpu ? "directml" : "cpu");
         if (!created) return fail(created.error());
         refiner.emplace(std::move(*created));
     }
@@ -145,7 +145,7 @@ void Engine::work(std::stop_token stop, EngineConfig config) {
             return run(source, rec, options, stopped, to_view);
         };
         if (refiner) {
-            TwoPass two{std::move(*recognizer), std::move(*refiner), kRefinerOnset};
+            TwoPass two{std::move(*recognizer), std::move(*refiner), kRefinerOnset, live};
             return with_recognizer(two);
         }
         return with_recognizer(*recognizer);

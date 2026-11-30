@@ -4,21 +4,22 @@
 (np. filmu na YouTube w przeglądarce), z mikrofonu albo z pliku audio.
 Program w C++23 w dwóch wersjach: **okienkowej** (`livesubs-gui.exe`) i
 **konsolowej** (`livesubs.exe`). Rozpoznawanie mowy działa **lokalnie, bez
-internetu**, w dwóch przejściach: strumieniowy model NVIDIA FastConformer
-pokazuje słowa na bieżąco, a po każdym zakończonym zdaniu dokładniejszy model
-NVIDIA Parakeet rozpoznaje je jeszcze raz i poprawia (jak w pracy dyplomowej).
-Oba modele uruchamia biblioteka [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
+internetu**, w dwóch przejściach (jak w pracy dyplomowej): strumieniowy model
+NVIDIA FastConformer pokazuje słowa na bieżąco, a dokładniejszy model Parakeet
+Ultra co ok. 1 s rozpoznaje zdanie jeszcze raz i poprawia tekst na ekranie.
+Oba modele uruchamia biblioteka [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx),
+drugi może liczyć karta graficzna (DirectML).
 Napisy można zapisać do pliku SRT, WebVTT albo tekstowego.
 
 ```
 > livesubs -o film.srt
 Model: sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8 (wczytany w 936 ms, 2 wątki, przesunięcie słów 410 ms)
-Drugie przejście: sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8 (wczytany w 1253 ms)
+Drugie przejście: sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8 (wczytany w 1310 ms)
 Napisy zapisywane do: film.srt
 Źródło: dźwięk komputera: Głośniki (Realtek). Zakończenie: Ctrl+C
 [0:02] After early nightfall, the yellow lamps would light up here and there the squalid quarter of the brothels.
 [0:12] God, as a direct consequence of the sin which man thus punished, had given her a lovely child.
-the race and descent of mor…                       ← zdanie w trakcie (szybki model), nadpisywane na bieżąco
+The race and descent of mor…                       ← zdanie w trakcie, poprawiane na bieżąco
 ```
 
 Projekt na zajęcia z **Programowania zaawansowanego w C++** (PZ C++). Jest
@@ -35,8 +36,9 @@ programu: zostanie od razu rozpoznany):
 
 * po lewej: źródło dźwięku (dźwięk komputera / mikrofon / plik, wybór
   urządzenia), katalog modelu (z kontrolą, czy jest kompletny), pauza
-  kończąca zdanie, wątki, „Dokładniejsze zdania (Parakeet)” (drugie
-  przejście), napisy na ekranie; przycisk **Start / Stop**;
+  kończąca zdanie, wątki, „Dokładniejsze napisy (Parakeet)” (drugie
+  przejście), „Karta graficzna (DirectML)” (w wersji z `build_gpu.bat`),
+  napisy na ekranie; przycisk **Start / Stop**;
 * po prawej: rozpoznany tekst – szary wiersz to zdanie w trakcie (najnowsze
   słowa wyróżnione jak w karaoke), białe to zdania zakończone z czasem; **Zapisz napisy…** (SRT / WebVTT / TXT),
   **Kopiuj tekst**, **Wyczyść**;
@@ -50,20 +52,24 @@ modelu trwa ok. 1 s). Interfejs: Dear ImGui na Direct3D 11.
 
 ## Funkcje
 
-* **dwa przejścia** (domyślnie, gdy jest model Parakeet): zdanie w trakcie
-  pokazuje szybki model strumieniowy, zakończone zdanie zastępuje wynik
-  dokładniejszego modelu – mniej pominiętych i pomylonych słów, interpunkcja
-  i wielkie litery (zob. „Dokładność: drugie przejście”); `--no-refine`
-  wyłącza;
+* **dwa przejścia** (domyślnie, gdy jest model Parakeet): szybki model
+  strumieniowy wypisuje słowa od razu, dokładniejszy Parakeet Ultra poprawia
+  zdanie w trakcie co ok. 1 s i całe zdanie po pauzie – prawie o połowę mniej
+  błędów, interpunkcja i wielkie litery (zob. „Dokładność: drugie
+  przejście”); `--no-refine` wyłącza;
+* **karta graficzna** (`--gpu`, wersja z `build_gpu.bat`): drugie przejście
+  na GPU przez DirectML (AMD, NVIDIA, Intel) – 2× szybciej, mniej pracy
+  procesora podczas filmu;
 * **trzy źródła dźwięku**: to, co gra komputer (Windows WASAPI loopback,
   domyślnie), mikrofon, plik WAV / MP3 / FLAC (najszybciej, jak się da, albo w
   tempie rzeczywistym, `--realtime`);
 * **napisy na ekranie** (`--overlay`): okno u dołu ekranu, na wierzchu
   wszystkich okien (także przeglądarki z filmem na pełnym ekranie), przezroczyste
-  dla myszy; układ jak w napisach na żywo w telewizji: stała ramka, tekst od
-  lewej, słowo raz postawione nie przeskakuje, pełny wiersz płynnie odjeżdża w
-  górę, najnowsze słowa wyróżnione na żółto i gasnące do bieli (karaoke),
-  zakończone zdania lekko przygaszone; po 4 s ciszy napisy łagodnie gasną;
+  dla myszy; układ jak w napisach na żywo w telewizji: tekst od stałej lewej
+  krawędzi, słowo raz postawione nie przeskakuje, pełny wiersz płynnie
+  odjeżdża w górę, najnowsze słowa wyróżnione na żółto i gasnące do bieli
+  (karaoke); białe litery z cieniem, tło tylko pod tekstem (płynnie rośnie
+  i maleje z tekstem); po 4 s ciszy napisy łagodnie gasną;
 * **napisy w terminalu** (domyślnie): zdanie w trakcie nadpisywane w jednej
   linii, gotowe zdania z czasem `[m:ss]`; kolory, UTF-8;
 * **zapis napisów** na bieżąco (plik jest poprawny także po Ctrl+C): SRT,
@@ -90,7 +96,9 @@ modelu trwa ok. 1 s). Interfejs: Dear ImGui na Direct3D 11.
 | **Dear ImGui** (wersja okienkowa) | 1.92.9b | MIT | pobierane przez CMake |
 | **Catch2** (testy) | 3.8.1 | BSL-1.0 | pobierane przez CMake (`tests/CMakeLists.txt`) |
 | model NVIDIA FastConformer streaming, 480 ms, int8 | | CC BY 4.0 | `cmake -P cmake/download_model.cmake` (~100 MB) |
-| model NVIDIA Parakeet TDT 0.6B v2, int8 (drugie przejście) | | CC BY 4.0 | `cmake -DMODEL=parakeet -P cmake/download_model.cmake` (~480 MB) |
+| model Parakeet Ultra, int8 (drugie przejście; Moondream, dotrenowany NVIDIA Parakeet TDT 0.6B v3) | | CC BY 4.0 | `cmake -DMODEL=parakeet -P cmake/download_model.cmake` (~490 MB) |
+| (karta graficzna) model NVIDIA Parakeet TDT 0.6B v2, fp16 | | CC BY 4.0 | `cmake -DMODEL=parakeet-gpu -P cmake/download_model.cmake` (~1,1 GB; robi to `build_gpu.bat`) |
+| (karta graficzna) sherpa-onnx z DirectML, ONNX Runtime DirectML 1.14.1, DirectML 1.15 | 2.0.3 | Apache-2.0 / MIT / licencja Microsoft DirectML | budowane ze źródeł przez `build_gpu.bat` |
 | (opcjonalnie) model strumieniowy 80 ms – szybszy | | CC BY 4.0 | `cmake -DMODEL=fast -P cmake/download_model.cmake` |
 
 Pobrane archiwa są sprawdzane sumą SHA-256. Model można zamienić na k2
@@ -123,6 +131,18 @@ cmake -DMODEL=parakeet -P cmake/download_model.cmake
 Programy: `build\release\livesubs-gui.exe` (okno) i `build\release\livesubs.exe`
 (konsola); biblioteki DLL sherpa-onnx są kopiowane obok.
 
+### Karta graficzna
+
+```bat
+build_gpu.bat
+```
+
+Gotowe wydania sherpa-onnx dla Windows liczą tylko na procesorze, więc
+`build_gpu.bat` raz buduje sherpa-onnx 2.0.3 ze źródeł z DirectML (ok. 10
+min, do `build\sherpa-onnx-dml`), potem LiveSubs w `build\gpu` i pobiera
+model fp16. Wtedy `build\gpu\livesubs.exe --gpu` albo w oknie „Karta
+graficzna (DirectML)”. Bez tej wersji `--gpu` tylko ostrzega i liczy procesor.
+
 W PowerShell program z bieżącego katalogu uruchamia się z `.\` na początku:
 `.\build\release\livesubs.exe -h`.
 
@@ -142,15 +162,17 @@ livesubs [opcje]
 | `livesubs -i wyklad.mp3 -o wyklad.vtt` | plik audio → WebVTT (ok. 20× szybciej niż czas rzeczywisty) |
 | `livesubs -L` | lista urządzeń; numer wybiera się `--device N` |
 | `livesubs --fast` | szybszy model (80 ms): słowa ok. 0,25 s wcześniej |
-| `livesubs --no-refine` | bez drugiego przejścia: ok. 2,5× mniej pracy procesora, ale więcej błędów |
+| `livesubs --no-refine` | bez drugiego przejścia: ok. 4× mniej pracy procesora, ale dwa razy więcej błędów |
+| `livesubs --gpu` | drugie przejście na karcie graficznej (wersja z `build_gpu.bat`) |
 | `livesubs --stop-after 60` | zakończ po minucie (zamiast Ctrl+C) |
 | `livesubs -h` | pełna lista opcji |
 
 Wszystkie opcje: `livesubs --help`. Model jest szukany w zmiennej
 `LIVESUBS_MODEL`, w `models/` w bieżącym katalogu i obok programu; inny
 katalog: `--model KATALOG`. Model drugiego przejścia jest szukany obok
-(`models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8`), inny: `--refine-model
-KATALOG`; gdy go nie ma, program działa w jednym przejściu i o tym ostrzega.
+(`models/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8`, z `--gpu`
+`…-v2-fp16`), inny: `--refine-model KATALOG`; gdy go nie ma, program działa w
+jednym przejściu i o tym ostrzega.
 
 Kody wyjścia: 0 sukces, 2 model, 3 plik napisów, 4 źródło dźwięku, 5 okno
 napisów, 64 błędne opcje, 70 nieoczekiwany wyjątek.
@@ -177,32 +199,58 @@ się z listy w sekcji „Model rozpoznawania”.
 
 Model strumieniowy musi decydować o słowie, słysząc tylko 0,48 s do przodu,
 więc na swobodnej rozmowie gubi i myli słowa. Dlatego, tak jak w serwerze
-pracy dyplomowej, każde zakończone zdanie jest rozpoznawane drugi raz, w
-całości, modelem nie-strumieniowym NVIDIA Parakeet TDT 0.6B v2
-(`src/two_pass.hpp`, `src/refiner.*`):
+pracy dyplomowej, mowa jest rozpoznawana drugi raz, w całości, modelem
+nie-strumieniowym (`src/two_pass.hpp`, `src/refiner.*`):
 
-* fragment do drugiego przejścia: od końca poprzedniego zdania (przerwa do
+* **zakończone zdanie**: fragment od końca poprzedniego zdania (przerwa do
   10 s) do końca zdania, z zapasem 1 s i 0,3 s ciszy na brzegach – dzięki temu
   wracają też krótkie wtrącenia („yeah”, „okay”), których model strumieniowy
-  nie usłyszał wcale;
-* do zdania należą słowa o środku przed końcem zdania + 0,4 s; to samo słowo
-  nie jest wydawane dwa razy; gdy Parakeet nic nie rozpozna, zostaje tekst
-  pierwszego przejścia;
-* zdanie w trakcie wciąż pokazuje szybki model, więc opóźnienie napisów na
-  żywo się nie zmienia; poprawione zdanie pojawia się po pauzie.
+  nie usłyszał wcale; do zdania należą słowa o środku przed końcem zdania +
+  0,4 s, to samo słowo nie jest wydawane dwa razy, a gdy drugi model nic nie
+  rozpozna, zostaje tekst pierwszego przejścia;
+* **zdanie w trakcie** (na żywo): co ok. 0,9 s dźwięku drugi model słucha
+  zdania od początku do „teraz”; na ekranie stoi jego tekst, a słowa zaczęte
+  później (oraz w ostatnich 0,15 s, bo słowo może być urwane) dopisuje model
+  strumieniowy według czasu słów – bez powtórzeń, choć model strumieniowy
+  spóźnia się ok. 0,9 s; gdy dekodowanie trwa długo, odstęp rośnie (co
+  najmniej 4× czas dekodowania), więc wolny komputer nie zostaje w tyle.
 
 Pomiar (WER = odsetek błędnych słów, normalizacja Whisper; nagrania spoza
-zbiorów, na których cokolwiek strojono):
+zbiorów, na których cokolwiek strojono; modele porównane na tych samych
+nagraniach, bez zmiany ustawień):
 
-| Nagranie | Jedno przejście | Dwa przejścia | Pominięte słowa | Procesor (RTF) |
-|---|---|---|---|---|
-| zebrania AMI, 300 wypowiedzi (18 min, 2198 słów) | 26,4 % | **15,2 %** | 402 → 153 | 0,04 → 0,13 |
-| rozmowa SBCSAE (3 min, 683 słowa) | 8,2 % | **4,5 %** | 32 → 18 | 0,04 → 0,12 |
+| Drugie przejście | Zebrania AMI, 300 wypowiedzi (18 min) | Rozmowa SBCSAE (3 min) | Pominięte słowa (AMI) |
+|---|---|---|---|
+| brak (tylko FastConformer) | 26,4 % | 8,2 % | 402 |
+| Parakeet TDT 0.6B v2, int8, tylko czas zdania | 20,0 % | 5,1 % | 320 |
+| Parakeet TDT 0.6B v2, int8, z przerwą przed zdaniem | 15,2 % | 4,5 % | 153 |
+| NVIDIA Parakeet Unified 0.6B (nie-strumieniowy), int8 | 15,6 % | 6,3 % | 196 |
+| **Parakeet Ultra, int8** (domyślny) | **13,0 %** | **4,1 %** | 128 |
+| Parakeet TDT 0.6B v2, fp16, karta graficzna (`--gpu`) | 13,8 % | 4,4 % | 143 |
 
-Pierwsza wersja (tylko czas zdania z pierwszego przejścia, bez przerw między
-zdaniami) dawała na AMI 20,0 %: większość pozostałych błędów to były
-pominięte krótkie wypowiedzi, stąd dekodowanie także przerwy przed zdaniem.
-RTF 0,13 znaczy, że na żywo procesor jest zajęty ok. 13 % czasu.
+Szybkość i obciążenie (Ryzen 5 7600X, Radeon RX 7900 GRE):
+
+| | Plik: czas pracy (AMI 18 min) | Na żywo: procesor (% jednego rdzenia) | Na żywo: największe opóźnienie |
+|---|---|---|---|
+| jedno przejście | 46 s | 16 % | 0,0 s |
+| Parakeet Ultra na procesorze | 140 s | 71 % | 0,5 s |
+| Parakeet v2 fp16 na karcie (`--gpu`) | 73 s | 40 % | 0,1 s |
+
+Sprawdzone i odrzucone:
+
+* **strumieniowy NVIDIA Parakeet Unified 0.6B** (560 ms) zamiast FastConformer
+  w pierwszym przejściu: tekst prawie bez błędów, ale sherpa-onnx dla każdego
+  kroku 0,56 s liczy od nowa ok. 6,7 s kontekstu – 2× wolniej niż czas
+  rzeczywisty na procesorze, 1,5× na karcie; na żywo się nie nadaje;
+* **int8 na karcie graficznej**: DirectML nie przyspiesza modeli int8 (czas
+  jak na procesorze), dlatego na kartę osobny model fp16;
+* **nowszy ONNX Runtime (1.22) z DirectML**: bez zysku (13,3 zamiast 12,7 s);
+  karta przyspiesza głównie enkoder, a dekoder transducera to setki małych
+  wywołań, w których DirectML traci na narzucie; podobnie więcej wątków
+  procesora (4 zamiast 2: tylko 18 % szybciej, 6: wolniej).
+
+Strumieniowy FastConformer zostaje zawsze na procesorze: jest mały (RTF
+0,04), a na DirectML nie wydaje żadnych słów.
 
 ## Architektura
 
@@ -229,8 +277,8 @@ RTF 0,13 znaczy, że na żywo procesor jest zajęty ok. 13 % czasu.
 | `src/audio.*`, `src/miniaudio_impl.cpp` | źródła dźwięku (loopback, mikrofon, plik), lista urządzeń |
 | `src/sample_queue.hpp` | kolejka próbek między wątkami (Boost.Lockfree) |
 | `src/recognizer.*` | obudowa C API sherpa-onnx (RAII), wypowiedzi i ich czas |
-| `src/refiner.*` | drugie przejście: model nie-strumieniowy Parakeet (offline C API sherpa-onnx) |
-| `src/two_pass.hpp` | `TwoPass<First, Second>`: historia dźwięku, wybór słów zdania, zastępowanie zdań |
+| `src/refiner.*` | drugie przejście: model nie-strumieniowy Parakeet (offline C API sherpa-onnx), procesor albo DirectML |
+| `src/two_pass.hpp` | `TwoPass<First, Second>`: historia dźwięku, wybór słów zdania, zastępowanie zdań, poprawianie zdania w trakcie |
 | `src/subtitles.*` | słowa → bloki napisów, formaty SRT / WebVTT / tekst, zapis |
 | `src/timecode.*` | czas napisów (std::chrono), literał `"…"_tc` |
 | `src/text.*` | podział na słowa, wielkie litery, łamanie wierszy (ranges) |
@@ -274,7 +322,7 @@ Decyzje, które wyszły z testów:
 
 ## Testy
 
-55 przypadków testowych (Catch2) w `tests/`:
+57 przypadków testowych (Catch2) w `tests/`:
 
 * `test_timecode` – formatowanie, analiza, literał `_tc` (w tym `static_assert`), porównania;
 * `test_text` – słowa, wielkie litery, łamanie wierszy, UTF-8, liczebniki;
@@ -288,7 +336,8 @@ Decyzje, które wyszły z testów:
   wszystkich odbiorców, postęp tylko do chętnych, zatrzymanie domyka zdanie;
 * `test_two_pass` – drugie przejście z atrapami obu modeli: wybór słów zdania
   bez powtórzeń, historia dźwięku, zastępowanie zdań, słowo z przerwy przed
-  zdaniem, pusty wynik zostawia tekst pierwszego przejścia;
+  zdaniem, pusty wynik zostawia tekst pierwszego przejścia, poprawianie
+  zdania w trakcie i dopisywanie tylko nowszych słów strumieniowych;
 * `test_integration` – prawdziwy model na nagraniu z jego archiwum (WER < 25 %;
   pomijany, gdy modelu nie pobrano).
 
@@ -299,11 +348,12 @@ build\release\tests\livesubs_tests.exe "[subtitles]"    rem tylko jedna grupa
 
 ## Ograniczenia (wersja alfa)
 
-* tylko język angielski (modele); interpunkcja i wielkie litery tylko w
-  zdaniach poprawionych przez drugie przejście (zdanie w trakcie i tryb
-  `--no-refine`: wielkie litery prostą regułą, bez interpunkcji);
-* poprawione zdanie pojawia się dopiero po pauzie, a jego tekst może się
-  różnić od pokazanego na żywo;
+* tylko język angielski (model strumieniowy); interpunkcja i wielkie litery
+  tylko w tekście drugiego przejścia (najnowsze słowa i tryb `--no-refine`:
+  wielkie litery prostą regułą, bez interpunkcji);
+* tekst zdania w trakcie może się jeszcze zmienić przy kolejnej poprawce;
+* karta graficzna tylko w Windows (DirectML) i tylko w wersji zbudowanej
+  przez `build_gpu.bat`;
 * przechwytywanie dźwięku komputera i napisy na ekranie tylko w Windows;
 * zdanie kończy się po 0,6 s ciszy; mowa bez pauz jest dzielona co 20 s;
 * opóźnienie napisów na żywo ok. 0,5–1 s (model słucha 480 ms do przodu).
@@ -323,6 +373,8 @@ sherpa-onnx: Apache-2.0; ONNX Runtime: MIT; miniaudio: public domain / MIT-0;
 Dear ImGui: MIT (okno oparte na przykładzie `example_win32_directx11`);
 Boost: Boost Software License 1.0; Catch2: Boost Software License 1.0; model
 NVIDIA FastConformer i NVIDIA Parakeet TDT 0.6B v2: CC BY 4.0 (NVIDIA,
-konwersja ONNX: k2-fsa/sherpa-onnx);
+konwersja ONNX: k2-fsa/sherpa-onnx); Parakeet Ultra: CC BY 4.0 (Moondream,
+na bazie NVIDIA Parakeet TDT 0.6B v3; konwersja ONNX: k2-fsa/sherpa-onnx);
+DirectML (wersja z kartą graficzną): licencja Microsoft;
 model k2 Zipformer: Apache-2.0. Modele nie są częścią repozytorium, pobiera je
 skrypt `cmake/download_model.cmake`.

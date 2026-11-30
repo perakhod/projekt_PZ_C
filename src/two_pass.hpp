@@ -16,6 +16,14 @@
 //    (to samo słowo w dwóch dekodowaniach ma nieco inny czas);
 //  * gdy drugie przejście nic nie da, zostaje tekst modelu strumieniowego.
 //
+// Tryb na żywo (live = true): także zdanie w trakcie jest co ok. 1 s
+// rozpoznawane jeszcze raz przez Parakeet, więc na ekranie od razu stoi
+// poprawny tekst, a nie dopiero po pauzie. Najnowsze słowa (powiedziane po
+// ostatnim dekodowaniu) dopisuje model strumieniowy: tylko słowa zaczęte po
+// miejscu, do którego słuchał Parakeet (model strumieniowy spóźnia się ok.
+// 0,9 s, więc jego „nowe” słowa to często te, które Parakeet już podał). Odstęp rośnie, gdy
+// dekodowanie trwa długo (wolny procesor): co najmniej 4× czas dekodowania.
+//
 // TwoPass sam spełnia koncept SpeechRecognizer, więc pętla run() nie wie, czy
 // rozpoznawanie ma jedno, czy dwa przejścia.
 //
@@ -24,16 +32,20 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <concepts>
 #include <cstdint>
 #include <deque>
+#include <ranges>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "audio.hpp"
 #include "pipeline.hpp"
 #include "subtitles.hpp"
+#include "text.hpp"
 
 namespace livesubs {
 
@@ -114,8 +126,8 @@ private:
 template <SpeechRecognizer First, WordDecoder Second>
 class TwoPass {
 public:
-    TwoPass(First first, Second second, Millis second_onset = Millis{0})
-        : first_{std::move(first)}, second_{std::move(second)}, onset_{second_onset} {}
+    TwoPass(First first, Second second, Millis second_onset = Millis{0}, bool live = false)
+        : first_{std::move(first)}, second_{std::move(second)}, onset_{second_onset}, live_mode_{live} {}
 
     void accept(std::span<const float> samples) {
         first_.accept(samples);
@@ -128,26 +140,79 @@ public:
     /** Ile zdań poprawił drugi przebieg (a ile zostało z pierwszego). */
     [[nodiscard]] std::size_t refined() const { return refined_; }
     [[nodiscard]] std::size_t kept() const { return kept_; }
+    /** Ile razy zdanie w trakcie przeliczono drugim modelem (tryb na żywo). */
+    [[nodiscard]] std::size_t live_updates() const { return live_updates_; }
 
 private:
     static constexpr Millis kMargin{1000};   // dźwięku z każdej strony zdania
     static constexpr Millis kEdgePad{300};   // ciszy na brzegach fragmentu
     static constexpr Millis kBefore{200}, kAfter{400};
     static constexpr Millis kMaxGap{10000};  // dłuższa przerwa: nie dekodujemy jej w całości
+    static constexpr Millis kLiveEvery{900};  // zdanie w trakcie: najczęściej co tyle dźwięku
+    static constexpr Millis kLiveWindow{15000};
+    static constexpr Millis kCutWord{150};  // słowo zaczęte tuż przed końcem fragmentu bywa urwane
+
+    /** Dźwięk [from, to) z ciszą na brzegach, słowa drugiego modelu na osi czasu. */
+    std::vector<Word> decode(Timecode from, Timecode to) const {
+        const auto [audio, start] = history_.slice(from, to);
+        const auto pad = static_cast<std::size_t>(kEdgePad.count() * kSampleRate / 1000);
+        std::vector<float> padded(pad, 0.0f);
+        padded.insert(padded.end(), audio.begin(), audio.end());
+        padded.resize(padded.size() + pad, 0.0f);
+        return second_.decode(padded, start.millis() - kEdgePad - onset_);
+    }
+
+    /** Tekst zdania w trakcie: drugi model + słowa strumieniowe zaczęte po jego zasięgu. */
+    [[nodiscard]] std::string live_text() const {
+        std::string out = live_;
+        for (const auto& w : partial_words_) {
+            if (w.start >= live_cover_) out += (out.empty() ? "" : " ") + w.text;
+        }
+        return out;
+    }
+
+    void update_live(std::vector<RecognitionEvent>& events) {
+        const auto now = history_.end();
+        if (!live_mode_ || partial_.empty() || now < next_live_) return;
+        const auto started = std::chrono::steady_clock::now();
+        const auto lo = std::max(span_end_, now - kLiveWindow);
+        auto said = said_;  // podgląd: niczego nie zapamiętuje
+        // słowo urwane na końcu fragmentu zostawiamy modelowi strumieniowemu
+        const auto cover = now - kCutWord;
+        auto words = pick_words(decode(lo - kMargin, now), lo, now, said);
+        std::erase_if(words, [&](const Word& w) { return !(w.start < cover); });
+        const auto cost = std::chrono::steady_clock::now() - started;
+        next_live_ = now + std::max(kLiveEvery, std::chrono::duration_cast<Millis>(4 * cost));
+        if (words.empty()) return;
+        live_ = text::join(words | std::views::transform(&Word::text), " ");
+        live_cover_ = cover;
+        ++live_updates_;
+        events.push_back(PartialText{live_text()});
+    }
 
     std::vector<RecognitionEvent> refine(std::vector<RecognitionEvent> events) {
+        bool finished = false;
         for (auto& e : events) {
+            if (auto* p = std::get_if<PartialText>(&e)) {
+                partial_ = p->text;
+                partial_words_ = p->words;
+                if (!live_.empty()) p->text = live_text();
+                continue;
+            }
             auto* f = std::get_if<FinalUtterance>(&e);
-            if (!f || f->words.empty()) continue;
+            if (!f) continue;
+            finished = true;
+            partial_.clear();
+            partial_words_.clear();
+            live_.clear();
+            live_cover_ = Timecode{};
+            next_live_ = Timecode{};
+            if (f->words.empty()) continue;
             const auto t0 = f->words.front().start, t1 = f->words.back().end;
             // od końca poprzedniego zdania (jeśli przerwa krótka): krótkie wtrącenia
             // („yeah”, „okay”), których model strumieniowy nie usłyszał, też trafiają do napisów
             const auto lo = (span_end_ < t0 && t0 - span_end_ <= kMaxGap) ? span_end_ : t0 - kBefore;
-            const auto [audio, start] = history_.slice(lo - kMargin, std::min(t1 + kMargin, history_.end()));
-            std::vector<float> padded(static_cast<std::size_t>(kEdgePad.count() * kSampleRate / 1000), 0.0f);
-            padded.insert(padded.end(), audio.begin(), audio.end());
-            padded.resize(padded.size() + static_cast<std::size_t>(kEdgePad.count() * kSampleRate / 1000), 0.0f);
-            const auto decoded = second_.decode(padded, start.millis() - kEdgePad - onset_);
+            const auto decoded = decode(lo - kMargin, std::min(t1 + kMargin, history_.end()));
             const auto from = std::max(lo, span_end_);
             const auto to = t1 + kAfter;
             span_end_ = to;
@@ -159,16 +224,25 @@ private:
             f->words = std::move(words);
             ++refined_;
         }
+        if (!finished) update_live(events);
         return events;
     }
 
     First first_;
     Second second_;
     Millis onset_;
+    bool live_mode_;
     AudioHistory history_;
     Timecode span_end_;
     std::deque<Word> said_;
     std::size_t refined_ = 0, kept_ = 0;
+    // zdanie w trakcie (tryb na żywo)
+    std::string partial_;      // ostatni tekst modelu strumieniowego
+    std::vector<Word> partial_words_;
+    std::string live_;         // tekst drugiego modelu
+    Timecode live_cover_;      // do tej chwili słuchał drugi model
+    Timecode next_live_;
+    std::size_t live_updates_ = 0;
 };
 
 }  // namespace livesubs

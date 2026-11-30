@@ -132,7 +132,7 @@ std::expected<Recognizer, std::string> Recognizer::create(const RecognizerOption
     cfg.model_config.transducer.joiner = joiner.c_str();
     cfg.model_config.tokens = tokens.c_str();
     cfg.model_config.num_threads = options.threads;
-    cfg.model_config.provider = "cpu";
+    cfg.model_config.provider = options.provider.c_str();
     cfg.decoding_method = "greedy_search";
     cfg.max_active_paths = 4;
     cfg.enable_endpoint = 1;
@@ -211,10 +211,10 @@ void Recognizer::collect(std::vector<RecognitionEvent>& out, bool final) {
         emitted_ = count;
         last_partial_.clear();
     } else if (!words.empty()) {
-        auto partial = FinalUtterance{std::move(words)}.text();
+        auto partial = FinalUtterance{words}.text();
         if (partial != last_partial_) {
             last_partial_ = partial;
-            out.emplace_back(PartialText{std::move(partial)});
+            out.emplace_back(PartialText{std::move(partial), std::move(words)});
         }
     }
 

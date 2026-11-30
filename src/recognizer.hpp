@@ -82,6 +82,8 @@ struct RecognizerOptions {
      * default_onset). Odejmowane od czasu słów, żeby napisy nie spóźniały się.
      */
     Millis onset{0};
+    /** Gdzie liczyć: "cpu" albo "directml" (karta graficzna w Windows, wymaga sherpa-onnx z DirectML). */
+    std::string provider = "cpu";
 };
 
 /** Nazwa katalogu domyślnego modelu (FastConformer 480 ms, int8). */
@@ -113,6 +115,7 @@ inline constexpr std::string_view kFastModel = "sherpa-onnx-nemo-streaming-fast-
 /** Tekst bieżącej, niezakończonej wypowiedzi (zmienia się z każdym kawałkiem dźwięku). */
 struct PartialText {
     std::string text;
+    std::vector<Word> words;  // słowa z czasem (jeśli są), dla łączenia z drugim przejściem
 };
 
 /** Zakończona wypowiedź: słowa z czasem. */
