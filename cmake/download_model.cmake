@@ -1,10 +1,12 @@
 # Pobiera model rozpoznawania mowy do katalogu models/.
 #
 #   cmake -P cmake/download_model.cmake                    # FastConformer 480 ms (domyślny)
+#   cmake -DMODEL=fast -P cmake/download_model.cmake       # FastConformer 80 ms (szybszy)
 #   cmake -DMODEL=zipformer -P cmake/download_model.cmake  # Zipformer (mniejszy)
 #
 # Modele w formacie ONNX z wydań sherpa-onnx:
 #   fastconformer  NVIDIA FastConformer streaming, 480 ms, int8  - CC BY 4.0
+#   fast           ten sam model z wyprzedzeniem 80 ms: słowa ok. 0,24 s wcześniej - CC BY 4.0
 #   zipformer      k2 Zipformer streaming en 2023-06-26          - Apache 2.0
 
 if(NOT DEFINED MODEL)
@@ -13,10 +15,12 @@ endif()
 
 if(MODEL STREQUAL "fastconformer")
     set(NAME sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8)
+elseif(MODEL STREQUAL "fast")
+    set(NAME sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8)
 elseif(MODEL STREQUAL "zipformer")
     set(NAME sherpa-onnx-streaming-zipformer-en-2023-06-26)
 else()
-    message(FATAL_ERROR "Nieznany model '${MODEL}' (fastconformer | zipformer)")
+    message(FATAL_ERROR "Nieznany model '${MODEL}' (fastconformer | fast | zipformer)")
 endif()
 
 get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)

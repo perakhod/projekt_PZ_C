@@ -86,6 +86,13 @@ struct RecognizerOptions {
 
 /** Nazwa katalogu domyślnego modelu (FastConformer 480 ms, int8). */
 inline constexpr std::string_view kDefaultModel = "sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8";
+/**
+ * Ten sam model z wyprzedzeniem 80 ms: słowo pojawia się ok. 0,24 s wcześniej
+ * (mediana 0,66 zamiast 0,90 s od początku słowa), na rozmowie (AMI) myli się
+ * rzadziej (WER 35,0 zamiast 39,6 %), na czytanym tekście częściej (5,6 zamiast
+ * 4,8 %), liczy ok. 2,7× dłużej (wciąż ok. 9× szybciej niż czas rzeczywisty).
+ */
+inline constexpr std::string_view kFastModel = "sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8";
 
 /**
  * Katalog modelu, gdy nie podano go wprost: zmienna LIVESUBS_MODEL, potem
@@ -96,8 +103,8 @@ inline constexpr std::string_view kDefaultModel = "sherpa-onnx-nemo-streaming-fa
 
 /**
  * Opóźnienie wydania słowa zmierzone dla modeli strumieniowych w pracy
- * dyplomowej (mediana na mowie syntetycznej): FastConformer 0,41 s,
- * Zipformer 0,35 s.
+ * dyplomowej (mediana na mowie syntetycznej): FastConformer 0,41 s (wersja
+ * 80 ms: 0,375 s), Zipformer 0,35 s.
  */
 [[nodiscard]] Millis default_onset(std::string_view model_name);
 

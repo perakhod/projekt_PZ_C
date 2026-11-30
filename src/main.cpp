@@ -68,7 +68,10 @@ int run_program(const Options& o) {
     if (o.verbose) log::threshold() = log::Level::debug;
 
     // model
-    const auto model_dir = o.model_dir.value_or(default_model_dir());
+    // --fast: ten sam katalog models/, model z wyprzedzeniem 80 ms
+    const auto model_dir = o.model_dir ? *o.model_dir
+                         : o.fast       ? default_model_dir().parent_path() / kFastModel
+                                        : default_model_dir();
     auto files = ModelFiles::find(model_dir);
     if (!files) {
         log::error(files.error());

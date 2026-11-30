@@ -26,6 +26,8 @@ po::options_description describe_options() {
         ("realtime,r", "plik odtwarzaj w tempie rzeczywistym (domyślnie: najszybciej, jak się da)")
         ("model,m", po::value<std::string>(),
             "katalog modelu sherpa-onnx (domyślnie: zmienna LIVESUBS_MODEL albo models/ obok programu)")
+        ("fast,F", "szybszy model (wyprzedzenie 80 ms): słowa ok. 0,25 s wcześniej; "
+                   "pobranie: cmake -DMODEL=fast -P cmake/download_model.cmake")
         ("output,o", po::value<std::string>(), "zapisz napisy do pliku (.srt, .vtt lub .txt)")
         ("format,f", po::value<std::string>(), "format pliku: srt, vtt, txt (domyślnie z rozszerzenia)")
         ("threads,t", po::value<int>()->default_value(2), "wątki procesora dla rozpoznawania (1–16)")
@@ -147,6 +149,8 @@ std::expected<Command, std::string> parse_command_line(std::span<const std::stri
     if (!lines) return std::unexpected(lines.error());
     o.overlay_lines = *lines;
     o.overlay = vm.count("overlay") > 0;
+    o.fast = vm.count("fast") > 0;
+    if (o.fast && o.model_dir) return std::unexpected(std::string{"--fast wybiera model sam; nie łącz z --model"});
 
     if (vm.count("stop-after") > 0) {
         const auto sec = in_range(vm, "stop-after", 1, 24 * 3600);

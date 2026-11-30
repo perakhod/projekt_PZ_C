@@ -1,11 +1,13 @@
 #include "app.hpp"
 
+#include <algorithm>
 #include <format>
 #include <fstream>
 
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
 
+#include "captions.hpp"
 #include "dialogs.hpp"
 #include "recognizer.hpp"
 #include "text.hpp"
@@ -20,6 +22,8 @@ const ImVec4 kGreen{0.36f, 0.80f, 0.45f, 1.0f};
 const ImVec4 kYellow{0.95f, 0.78f, 0.30f, 1.0f};
 const ImVec4 kRed{0.95f, 0.40f, 0.40f, 1.0f};
 const ImVec4 kBlue{0.45f, 0.65f, 1.0f, 1.0f};
+const ImVec4 kLive{0.80f, 0.82f, 0.88f, 1.0f};       // zdanie w trakcie
+const ImVec4 kHighlight{1.0f, 0.84f, 0.28f, 1.0f};  // najnowsze słowa (karaoke)
 
 /** Znak „(?)” z podpowiedzią: pomoc dostępna wprost w oknie. */
 void help_marker(const char* text) {
@@ -40,6 +44,34 @@ void bullet(const char* text) {
     ImGui::TextWrapped("%s", text);
 }
 
+/**
+ * Zdanie w trakcie słowo po słowie: najnowsze słowa żółte, w ciągu 0,7 s
+ * gasną do koloru zdania w trakcie (karaoke); wiersze zawijane ręcznie, bo
+ * każde słowo ma własny kolor.
+ */
+void karaoke_line(const std::vector<CaptionWord>& words) {
+    const auto now = SteadyClock::now();
+    const float space = ImGui::CalcTextSize(" ").x;
+    const float avail = ImGui::GetContentRegionAvail().x;
+    float x = 0.0f;
+    for (std::size_t i = 0; i < words.size(); ++i) {
+        const float w = ImGui::CalcTextSize(words[i].text.c_str()).x;
+        if (i > 0) {
+            if (x + space + w <= avail) {
+                ImGui::SameLine(0.0f, space);
+                x += space;
+            } else {
+                x = 0.0f;  // nowy wiersz
+            }
+        }
+        const float h = highlight(words[i].appeared, now);
+        const ImVec4 c{kLive.x + (kHighlight.x - kLive.x) * h, kLive.y + (kHighlight.y - kLive.y) * h,
+                       kLive.z + (kHighlight.z - kLive.z) * h, 1.0f};
+        ImGui::TextColored(c, "%s", words[i].text.c_str());
+        x += w;
+    }
+}
+
 ImVec4 state_color(EngineState s) {
     switch (s) {
         case EngineState::idle: return kGray;
@@ -56,6 +88,7 @@ ImVec4 state_color(EngineState s) {
 
 App::App(HWND hwnd, float scale, std::optional<std::filesystem::path> start_file) : hwnd_{hwnd}, scale_{scale} {
     model_dir_ = default_model_dir().string();
+    find_models();
     refresh_devices();
     if (start_file) {
         source_ = 2;
@@ -70,6 +103,29 @@ void App::refresh_devices() {
     if (auto p = list_devices(DeviceKind::playback)) playback_ = std::move(*p); else devices_error_ = p.error();
     if (auto c = list_devices(DeviceKind::capture)) capture_ = std::move(*c); else devices_error_ = c.error();
     device_ = -1;
+}
+
+std::string model_label(std::string_view dir_name) {
+    if (dir_name.contains("fast-conformer") && dir_name.contains("-80ms")) return "FastConformer 80 ms – szybszy";
+    if (dir_name.contains("fast-conformer") && dir_name.contains("-480ms")) return "FastConformer 480 ms – domyślny";
+    if (dir_name.contains("fast-conformer") && dir_name.contains("-1040ms")) return "FastConformer 1040 ms – wolniejszy";
+    if (dir_name.contains("zipformer")) return "Zipformer";
+    return std::string{dir_name};
+}
+
+void App::find_models() {
+    models_.clear();
+    std::error_code ec;
+    const auto root = std::filesystem::path{model_dir_}.parent_path();
+    for (const auto& entry : std::filesystem::directory_iterator(root, ec)) {
+        if (entry.is_directory(ec) && std::filesystem::exists(entry.path() / "tokens.txt", ec)) {
+            models_.emplace_back(model_label(entry.path().filename().string()), entry.path().string());
+        }
+    }
+    // domyślny pierwszy, potem szybszy, potem reszta
+    std::ranges::sort(models_, {}, [](const auto& m) {
+        return m.first.contains("domyślny") ? 0 : m.first.contains("szybszy") ? 1 : 2;
+    });
 }
 
 void App::check_model() {
@@ -175,11 +231,24 @@ void App::settings_panel() {
 
     ImGui::SeparatorText("Model rozpoznawania");
     ImGui::SetNextItemWidth(-button_w - ImGui::GetStyle().ItemSpacing.x);
-    ImGui::InputText("##model", &model_dir_);
-    ImGui::SameLine();
-    if (ImGui::Button("Zmień…", ImVec2(button_w, 0))) {
-        if (const auto p = choose_folder(hwnd_, model_dir_)) model_dir_ = p->string();
+    const auto current = model_label(std::filesystem::path{model_dir_}.filename().string());
+    if (ImGui::BeginCombo("##model", current.c_str())) {
+        for (const auto& [label, path] : models_) {
+            if (ImGui::Selectable(label.c_str(), path == model_dir_)) model_dir_ = path;
+            ImGui::SetItemTooltip("%s", path.c_str());
+        }
+        ImGui::EndCombo();
     }
+    ImGui::SameLine();
+    if (ImGui::Button("Inny…", ImVec2(button_w, 0))) {
+        if (const auto p = choose_folder(hwnd_, model_dir_)) {
+            model_dir_ = p->string();
+            find_models();
+        }
+    }
+    help_marker("Domyślny (480 ms): dokładniejszy na wyraźnie czytanym tekście. Szybszy (80 ms): słowa pojawiają "
+                "się ok. 0,25 s wcześniej, na swobodnej rozmowie myli się nawet rzadziej, ale zużywa więcej "
+                "procesora. Pobranie szybszego: cmake -DMODEL=fast -P cmake/download_model.cmake");
     check_model();
     if (model_status_.empty()) {
         ImGui::TextColored(kGreen, "Model gotowy (angielski, strumieniowy)");
@@ -260,11 +329,11 @@ void App::transcript_panel() {
             ImGui::SameLine();
             ImGui::TextWrapped("%s", line.text.c_str());
         }
-        if (!v.partial.empty()) {
-            ImGui::PushStyleColor(ImGuiCol_Text, kGray);
-            ImGui::TextWrapped("%s", v.partial.c_str());
-            ImGui::PopStyleColor();
+        if (v.partial != live_text_) {
+            live_text_ = v.partial;
+            update_words(live_words_, live_text_, SteadyClock::now());
         }
+        if (!live_words_.empty()) karaoke_line(live_words_);
         return v.version;
     });
     // nowy tekst: przewiń na dół, jeśli użytkownik nie przewinął w górę

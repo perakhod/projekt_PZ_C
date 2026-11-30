@@ -89,7 +89,9 @@ fs::path default_model_dir() {
 }
 
 Millis default_onset(std::string_view model_name) {
-    if (model_name.contains("fast-conformer") || model_name.contains("fastconformer")) return Millis{410};
+    const bool fastconformer = model_name.contains("fast-conformer") || model_name.contains("fastconformer");
+    if (fastconformer && model_name.contains("-80ms")) return Millis{375};
+    if (fastconformer) return Millis{410};
     if (model_name.contains("zipformer")) return Millis{350};
     return Millis{0};
 }

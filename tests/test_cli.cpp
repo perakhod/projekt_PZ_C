@@ -87,3 +87,9 @@ TEST_CASE("napisy na ekranie", "[cli]") {
     CHECK_FALSE(parse({"--lines", "9"}).has_value());
     CHECK_FALSE(parse({"--font-size", "4"}).has_value());
 }
+
+TEST_CASE("szybszy model", "[cli]") {
+    CHECK(parse({"--fast"}).value().options.fast);
+    CHECK_FALSE(parse({}).value().options.fast);
+    CHECK_FALSE(parse({"--fast", "--model", "x"}).has_value());
+}

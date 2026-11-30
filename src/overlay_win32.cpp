@@ -1,7 +1,11 @@
 // Napisy na ekranie w Windows: warstwowe okno (WS_EX_LAYERED) z kanałem alfa
 // na piksel, rysowane przez Direct2D do bitmapy i wystawiane przez
 // UpdateLayeredWindow. Wątek okna ma własną pętlę komunikatów; wątek
-// rozpoznawania tylko podmienia tekst pod muteksem i budzi okno komunikatem.
+// rozpoznawania tylko dokłada zdarzenia do kolejki pod muteksem i budzi okno.
+//
+// Układ tekstu: CaptionBoard (captions.hpp) – stała ramka, tekst od lewej,
+// słowa nie skaczą, pełny wiersz płynnie odjeżdża w górę, najnowsze słowa
+// wyróżnione jak w karaoke, po ciszy napisy łagodnie gasną.
 
 #include "overlay.hpp"
 
@@ -10,8 +14,9 @@
 #include <cmath>
 #include <future>
 #include <mutex>
-#include <ranges>
+#include <optional>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include <windows.h>
@@ -19,18 +24,22 @@
 #include <dwrite.h>
 #include <wrl/client.h>
 
-#include "text.hpp"
+#include "captions.hpp"
 
 namespace livesubs {
 
 namespace {
 
 using Microsoft::WRL::ComPtr;
-using Clock = std::chrono::steady_clock;
+using namespace std::chrono_literals;
 
 constexpr UINT kUpdate = WM_APP + 1;   // nowy tekst
-constexpr UINT_PTR kTimer = 1;         // sprawdzanie, czy schować
+constexpr UINT_PTR kTimer = 1;         // animacje i chowanie
 constexpr wchar_t kClassName[] = L"LiveSubsOverlay";
+
+constexpr auto kScrollTime = 260ms;    // przewinięcie wiersza w górę
+constexpr auto kWordFadeIn = 140ms;    // pojawienie się słowa
+constexpr auto kFadeOut = 500ms;       // gaśnięcie po ciszy
 
 std::wstring widen(std::string_view s) {
     if (s.empty()) return {};
@@ -40,32 +49,50 @@ std::wstring widen(std::string_view s) {
     return w;
 }
 
+D2D1_COLOR_F mix(D2D1_COLOR_F a, D2D1_COLOR_F b, float t) {
+    return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t};
+}
+
+float fraction(SteadyClock::duration elapsed, SteadyClock::duration total) {
+    return std::clamp(std::chrono::duration<float>(elapsed).count() / std::chrono::duration<float>(total).count(), 0.0f, 1.0f);
+}
+
+// kolory: zdanie w trakcie białe, zakończone lekko przygaszone, najnowsze słowa żółte (karaoke)
+constexpr D2D1_COLOR_F kCurrent{1.0f, 1.0f, 1.0f, 1.0f};
+constexpr D2D1_COLOR_F kFinished{0.80f, 0.82f, 0.86f, 1.0f};
+constexpr D2D1_COLOR_F kHighlight{1.0f, 0.84f, 0.28f, 1.0f};
+
 }  // namespace
 
 struct Overlay::Impl {
     Options options;
 
     // wspólne dla obu wątków
+    struct Event {
+        bool final;
+        std::string text;
+    };
     std::mutex mutex;
-    std::string final_text;     // ostatnie zakończone zdanie
-    std::string partial_text;   // zdanie w trakcie
-    Clock::time_point updated = Clock::now();
+    std::vector<Event> events;
     std::atomic<HWND> hwnd = nullptr;  // pisany w wątku okna, czytany w wątku rozpoznawania
 
     // tylko wątek okna
     ComPtr<ID2D1Factory> d2d;
     ComPtr<IDWriteFactory> dwrite;
     ComPtr<IDWriteTextFormat> format;
+    std::unordered_map<std::string, float> widths;  // pomiar słów (te same słowa wracają)
+    std::optional<CaptionBoard> board;
+    float font = 0, line_h = 0, pad_x = 0, pad_y = 0;
+    UINT dpi = 0;
     bool visible = false;
+    UINT timer_ms = 0;
 
     std::jthread thread;
 
-    void set(std::string* target, std::string text, bool clear_partial) {
+    void push(bool final, std::string text) {
         {
             std::scoped_lock lock{mutex};
-            *target = std::move(text);
-            if (clear_partial) partial_text.clear();
-            updated = Clock::now();
+            events.push_back({final, std::move(text)});
         }
         if (HWND h = hwnd.load()) PostMessageW(h, kUpdate, 0, 0);
     }
@@ -106,8 +133,14 @@ struct Overlay::Impl {
         hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
                                kClassName, L"LiveSubs", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, wc.hInstance, this);
         if (!hwnd) return std::unexpected(std::string{"nie można utworzyć okna napisów"});
-        SetTimer(hwnd, kTimer, 200, nullptr);
+        set_timer(200);
         return {};
+    }
+
+    void set_timer(UINT ms) {
+        if (ms == timer_ms) return;
+        timer_ms = ms;
+        SetTimer(hwnd, kTimer, ms, nullptr);
     }
 
     static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
@@ -134,77 +167,129 @@ struct Overlay::Impl {
         }
     }
 
-    /** Tekst do pokazania: zakończone zdanie i dalej to w trakcie (jak przewijane napisy). */
-    std::string current_text() {
-        std::scoped_lock lock{mutex};
-        if (Clock::now() - updated > options.hide_after) return {};
-        if (partial_text.empty()) return text::sentence_case(final_text);
-        if (final_text.empty()) return text::sentence_case(partial_text);
-        return text::sentence_case(final_text) + " " + text::sentence_case(partial_text);
-    }
-
-    ComPtr<IDWriteTextLayout> layout(const std::wstring& s, float width) {
+    /** Szerokość słowa w pikselach (DirectWrite), z pamięcią podręczną. */
+    float measure(std::string_view word) {
+        const std::string key{word};
+        if (const auto it = widths.find(key); it != widths.end()) return it->second;
+        const auto w = widen(word);
         ComPtr<IDWriteTextLayout> l;
-        dwrite->CreateTextLayout(s.data(), static_cast<UINT32>(s.size()), format.Get(), width, 10000.0f, l.GetAddressOf());
-        return l;
+        dwrite->CreateTextLayout(w.data(), static_cast<UINT32>(w.size()), format.Get(), 100000.0f, 1000.0f,
+                                 l.GetAddressOf());
+        DWRITE_TEXT_METRICS m{};
+        l->GetMetrics(&m);
+        widths.emplace(key, m.widthIncludingTrailingWhitespace);
+        return m.widthIncludingTrailingWhitespace;
     }
 
-    static UINT32 line_count(IDWriteTextLayout* l) {
-        UINT32 n = 0;
-        l->GetLineMetrics(nullptr, 0, &n);
-        return n;
+    /** Czcionka i układ dla skalowania ekranu (przy pierwszym tekście i po zmianie DPI). */
+    void setup(RECT screen) {
+        const UINT now_dpi = GetDpiForWindow(hwnd);
+        if (board && now_dpi == dpi) return;
+        dpi = now_dpi;
+        const float scale = static_cast<float>(dpi) / 96.0f;
+        font = static_cast<float>(options.font_px) * scale;
+        line_h = font * 1.32f;
+        pad_x = font * 0.65f;
+        pad_y = font * 0.35f;
+        format.Reset();
+        widths.clear();
+        dwrite->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                                 DWRITE_FONT_STRETCH_NORMAL, font, L"en-us", format.GetAddressOf());
+        format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        // ok. 42 znaki w wierszu (jak w napisach telewizyjnych), nie szerzej niż 70 % ekranu
+        const auto screen_w = static_cast<float>(screen.right - screen.left);
+        const float max_width = std::min(screen_w * 0.7f, font * 23.0f);
+        CaptionBoard::Layout layout{max_width, measure("a a") - 2 * measure("a"),
+                                    static_cast<std::size_t>(std::max(options.lines, 1))};
+        board.emplace(layout, [this](std::string_view w) { return measure(w); });
+    }
+
+    void hide() {
+        if (visible) ShowWindow(hwnd, SW_HIDE);
+        visible = false;
+        set_timer(200);
     }
 
     void render() {
-        const auto utf8 = current_text();
-        if (utf8.empty()) {
-            if (visible) ShowWindow(hwnd, SW_HIDE);
-            visible = false;
-            return;
-        }
-        // ekran, na którym jest okno pierwszoplanowe (film), i jego skalowanie
+        const auto now = SteadyClock::now();
+        // ekran, na którym jest okno pierwszoplanowe (film)
         HMONITOR mon = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY);
         MONITORINFO mi{};
         mi.cbSize = sizeof(mi);
         GetMonitorInfoW(mon, &mi);
         const RECT screen = mi.rcMonitor;
-        const float scale = static_cast<float>(GetDpiForWindow(hwnd)) / 96.0f;
-        const float font = static_cast<float>(options.font_px) * scale;
-        if (!format || format->GetFontSize() != font) {
-            format.Reset();
-            dwrite->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
-                                     DWRITE_FONT_STRETCH_NORMAL, font, L"en-us", format.GetAddressOf());
-            format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        setup(screen);
+
+        std::vector<Event> pending;
+        {
+            std::scoped_lock lock{mutex};
+            pending.swap(events);
         }
+        for (const auto& e : pending) {
+            if (e.final) board->final(e.text, now);
+            else board->partial(e.text, now);
+        }
+
+        // po ciszy: łagodne zgaszenie, potem ukrycie i wyczyszczenie
+        float alpha = 1.0f;
+        const auto quiet_since = board->last_change() + options.hide_after;
+        if (now > quiet_since) {
+            alpha = 1.0f - fraction(now - quiet_since, kFadeOut);
+            if (alpha <= 0.0f) {
+                board->clear();
+                return hide();
+            }
+        }
+        const auto& lines = board->lines();
+        if (lines.empty()) return hide();
+
+        const auto& layout = board->layout();
+        const auto rows = static_cast<float>(layout.lines);
+        const int w = static_cast<int>(std::ceil(layout.max_width + 2 * pad_x));
+        const int h = static_cast<int>(std::ceil(rows * line_h + 2 * pad_y));
         const auto screen_w = static_cast<float>(screen.right - screen.left);
         const auto screen_h = static_cast<float>(screen.bottom - screen.top);
-        const float max_w = screen_w * 0.7f;
-        const float pad_x = font * 0.6f, pad_y = font * 0.3f;
-
-        // najświeższe słowa, które mieszczą się w `lines` wierszach: wyszukiwanie
-        // binarne po pierwszym pokazywanym słowie
-        const auto words = text::split_words(utf8);
-        auto from = [&](std::size_t i) {
-            return widen(text::join(std::span{words}.subspan(i), " "));
-        };
-        std::size_t lo = 0, hi = words.empty() ? 0 : words.size() - 1;
-        while (lo < hi) {
-            const auto mid = (lo + hi) / 2;
-            if (line_count(layout(from(mid), max_w).Get()) <= static_cast<UINT32>(options.lines)) hi = mid;
-            else lo = mid + 1;
-        }
-        auto shown = layout(from(lo), max_w);
-        DWRITE_TEXT_METRICS m{};
-        shown->GetMetrics(&m);
-
-        const int w = static_cast<int>(std::ceil(m.width + 2 * pad_x));
-        const int h = static_cast<int>(std::ceil(m.height + 2 * pad_y));
         const POINT pos{screen.left + static_cast<LONG>((screen_w - static_cast<float>(w)) / 2),
                         screen.top + static_cast<LONG>(screen_h * 0.9f) - h};
-        draw(shown.Get(), m, w, h, pos, pad_x, pad_y);
+
+        // przewinięcie: wiersze startują linię niżej i dojeżdżają na miejsce
+        const float scroll_t = fraction(now - board->last_scroll(), kScrollTime);
+        const float offset = line_h * (1.0f - ease_out(scroll_t));
+        bool animating = scroll_t < 1.0f || alpha < 1.0f;
+
+        draw(w, h, pos, [&](ID2D1RenderTarget* rt, ID2D1SolidColorBrush* brush) {
+            rt->PushAxisAlignedClip(D2D1::RectF(0, pad_y * 0.5f, static_cast<float>(w), static_cast<float>(h) - pad_y * 0.5f),
+                                    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            // wiersze od dołu: ostatni w najniższym rzędzie, tak jak w telewizji
+            const auto n = lines.size();
+            for (std::size_t k = 0; k < n; ++k) {
+                const auto& line = lines[n - 1 - k];
+                const float y = pad_y + (rows - 1.0f - static_cast<float>(k)) * line_h + offset;
+                if (y + line_h < 0) continue;
+                // wiersz odjeżdżający w górę wygasa razem z przewinięciem
+                const float row_alpha = k >= layout.lines ? (1.0f - ease_out(scroll_t)) : 1.0f;
+                float x = pad_x;
+                for (const auto& word : line.words) {
+                    const float hl = highlight(word.appeared, now);
+                    const float in = fraction(now - word.appeared, kWordFadeIn);
+                    animating = animating || hl > 0.0f || in < 1.0f;
+                    auto c = mix(word.final ? kFinished : kCurrent, kHighlight, hl);
+                    c.a = alpha * row_alpha * in;
+                    brush->SetColor(c);
+                    const auto text = widen(word.text);
+                    rt->DrawText(text.data(), static_cast<UINT32>(text.size()), format.Get(),
+                                  D2D1::RectF(x, y, x + word.width + font, y + line_h), brush);
+                    x += word.width + layout.space;
+                }
+            }
+            rt->PopAxisAlignedClip();
+        }, alpha);
+        // płynna animacja tylko wtedy, gdy coś się rusza; w spoczynku rzadkie odświeżanie
+        set_timer(animating ? 16 : 200);
     }
 
-    void draw(IDWriteTextLayout* l, const DWRITE_TEXT_METRICS& m, int w, int h, POINT pos, float pad_x, float pad_y) {
+    template <typename DrawText>
+    void draw(int w, int h, POINT pos, DrawText&& draw_text, float alpha) {
         // bitmapa 32-bitowa z kanałem alfa (wstępnie przemnożonym) jako tło okna
         BITMAPINFO bi{};
         bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
@@ -224,16 +309,16 @@ struct Overlay::Impl {
         ComPtr<ID2D1DCRenderTarget> rt;
         const RECT rc{0, 0, w, h};
         if (SUCCEEDED(d2d->CreateDCRenderTarget(&props, rt.GetAddressOf())) && SUCCEEDED(rt->BindDC(mem, &rc))) {
-            ComPtr<ID2D1SolidColorBrush> bg, fg;
-            rt->CreateSolidColorBrush(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.62f), bg.GetAddressOf());
-            rt->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f), fg.GetAddressOf());
+            ComPtr<ID2D1SolidColorBrush> bg, brush;
+            rt->CreateSolidColorBrush(D2D1::ColorF(0.04f, 0.05f, 0.07f, 0.66f * alpha), bg.GetAddressOf());
+            rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 1), brush.GetAddressOf());
             rt->BeginDraw();
             rt->Clear(D2D1::ColorF(0, 0, 0, 0));
+            rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);  // przezroczyste tło: bez ClearType
             const float r = pad_y;
             rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(0, 0, static_cast<float>(w), static_cast<float>(h)), r, r),
                                      bg.Get());
-            // układ tekstu ma szerokość max_w i wyrównanie do środka: przesunięcie do ramki
-            rt->DrawTextLayout(D2D1::Point2F(pad_x - m.left, pad_y - m.top), l, fg.Get());
+            std::forward<DrawText>(draw_text)(rt.Get(), brush.Get());
             rt->EndDraw();
         }
 
@@ -269,8 +354,8 @@ std::expected<Overlay, std::string> Overlay::open(Options options) {
     return Overlay{std::move(impl)};
 }
 
-void Overlay::show_partial(std::string text) { impl_->set(&impl_->partial_text, std::move(text), false); }
+void Overlay::show_partial(std::string text) { impl_->push(false, std::move(text)); }
 
-void Overlay::show_final(std::string text) { impl_->set(&impl_->final_text, std::move(text), true); }
+void Overlay::show_final(std::string text) { impl_->push(true, std::move(text)); }
 
 }  // namespace livesubs

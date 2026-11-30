@@ -70,5 +70,6 @@ TEST_CASE("opóźnienie słów zależne od modelu", "[recognizer]") {
     using namespace std::chrono_literals;
     CHECK(default_onset("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8") == 410ms);
     CHECK(default_onset("sherpa-onnx-streaming-zipformer-en-2023-06-26") == 350ms);
+    CHECK(default_onset(kFastModel) == 375ms);
     CHECK(default_onset("inny-model") == 0ms);
 }

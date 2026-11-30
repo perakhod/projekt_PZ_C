@@ -33,6 +33,7 @@ configure_file(src/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/version.
 
 add_library(livesubs_core STATIC
     src/audio.cpp
+    src/captions.cpp
     src/cli.cpp
     src/miniaudio_impl.cpp
     src/recognizer.cpp

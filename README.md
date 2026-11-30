@@ -33,8 +33,8 @@ programu: zostanie od razu rozpoznany):
 * po lewej: źródło dźwięku (dźwięk komputera / mikrofon / plik, wybór
   urządzenia), katalog modelu (z kontrolą, czy jest kompletny), pauza
   kończąca zdanie, wątki, napisy na ekranie; przycisk **Start / Stop**;
-* po prawej: rozpoznany tekst – szary wiersz to zdanie w trakcie, białe to
-  zdania zakończone z czasem; **Zapisz napisy…** (SRT / WebVTT / TXT),
+* po prawej: rozpoznany tekst – szary wiersz to zdanie w trakcie (najnowsze
+  słowa wyróżnione jak w karaoke), białe to zdania zakończone z czasem; **Zapisz napisy…** (SRT / WebVTT / TXT),
   **Kopiuj tekst**, **Wyczyść**;
 * na dole pasek stanu: stan, źródło, ile dźwięku rozpoznano, opóźnienie,
   postęp pliku;
@@ -51,7 +51,10 @@ modelu trwa ok. 1 s). Interfejs: Dear ImGui na Direct3D 11.
   tempie rzeczywistym, `--realtime`);
 * **napisy na ekranie** (`--overlay`): okno u dołu ekranu, na wierzchu
   wszystkich okien (także przeglądarki z filmem na pełnym ekranie), przezroczyste
-  dla myszy; najświeższe słowa w 1–4 wierszach, znika po 4 s ciszy;
+  dla myszy; układ jak w napisach na żywo w telewizji: stała ramka, tekst od
+  lewej, słowo raz postawione nie przeskakuje, pełny wiersz płynnie odjeżdża w
+  górę, najnowsze słowa wyróżnione na żółto i gasnące do bieli (karaoke),
+  zakończone zdania lekko przygaszone; po 4 s ciszy napisy łagodnie gasną;
 * **napisy w terminalu** (domyślnie): zdanie w trakcie nadpisywane w jednej
   linii, gotowe zdania z czasem `[m:ss]`; kolory, UTF-8;
 * **zapis napisów** na bieżąco (plik jest poprawny także po Ctrl+C): SRT,
@@ -78,6 +81,7 @@ modelu trwa ok. 1 s). Interfejs: Dear ImGui na Direct3D 11.
 | **Dear ImGui** (wersja okienkowa) | 1.92.9b | MIT | pobierane przez CMake |
 | **Catch2** (testy) | 3.8.1 | BSL-1.0 | pobierane przez CMake (`tests/CMakeLists.txt`) |
 | model NVIDIA FastConformer streaming, 480 ms, int8 | | CC BY 4.0 | `cmake -P cmake/download_model.cmake` (~100 MB) |
+| (opcjonalnie) ten sam model, 80 ms – szybszy | | CC BY 4.0 | `cmake -DMODEL=fast -P cmake/download_model.cmake` |
 
 Pobrane archiwa są sprawdzane sumą SHA-256. Model można zamienić na k2
 Zipformer (Apache-2.0): `cmake -DMODEL=zipformer -P cmake/download_model.cmake`
@@ -126,6 +130,7 @@ livesubs [opcje]
 | `livesubs --source mic` | mowa z mikrofonu |
 | `livesubs -i wyklad.mp3 -o wyklad.vtt` | plik audio → WebVTT (ok. 20× szybciej niż czas rzeczywisty) |
 | `livesubs -L` | lista urządzeń; numer wybiera się `--device N` |
+| `livesubs --fast` | szybszy model (80 ms): słowa ok. 0,25 s wcześniej |
 | `livesubs --stop-after 60` | zakończ po minucie (zamiast Ctrl+C) |
 | `livesubs -h` | pełna lista opcji |
 
@@ -135,6 +140,24 @@ katalog: `--model KATALOG`.
 
 Kody wyjścia: 0 sukces, 2 model, 3 plik napisów, 4 źródło dźwięku, 5 okno
 napisów, 64 błędne opcje, 70 nieoczekiwany wyjątek.
+
+## Szybkość: który model
+
+Opóźnienie napisów wynika głównie z tego, że model strumieniowy „słucha do
+przodu”, zanim zdecyduje o słowie; samo liczenie trwa milisekundy. Dlatego
+szybszy jest model z krótszym wyprzedzeniem, a nie szybszy komputer. Pomiar
+(mowa syntetyczna z dokładnym początkiem każdego słowa; WER na LibriSpeech i
+AMI jak w pracy dyplomowej):
+
+| | Słowo na ekranie po jego początku (mediana / 90 %) | WER: czytany tekst / rozmowa (AMI) | Procesor (RTF) |
+|---|---|---|---|
+| FastConformer 480 ms (domyślny) | 0,90 s / 1,14 s | 4,8 % / 39,6 % | 0,04 |
+| **FastConformer 80 ms** (`--fast`) | **0,66 s / 0,78 s** | 5,6 % / **35,0 %** | 0,11 |
+
+Wersja 80 ms pokazuje słowa ok. 0,24 s wcześniej i na swobodnej rozmowie myli
+się nawet rzadziej; na wyraźnie czytanym tekście trochę częściej. Przesunięcie
+czasu słów zmierzono dla obu (0,41 i 0,375 s). W oknie programu model wybiera
+się z listy w sekcji „Model rozpoznawania”.
 
 ## Architektura
 
@@ -164,6 +187,7 @@ napisów, 64 błędne opcje, 70 nieoczekiwany wyjątek.
 | `src/subtitles.*` | słowa → bloki napisów, formaty SRT / WebVTT / tekst, zapis |
 | `src/timecode.*` | czas napisów (std::chrono), literał `"…"_tc` |
 | `src/text.*` | podział na słowa, wielkie litery, łamanie wierszy (ranges) |
+| `src/captions.*` | układ napisów na żywo (roll-up, karaoke), niezależny od systemu |
 | `src/terminal.*` | wyświetlanie w konsoli |
 | `src/overlay.hpp`, `src/overlay_win32.cpp` | napisy na ekranie: okno warstwowe, Direct2D + DirectWrite, własny wątek (`std::jthread`) |
 | `src/log.hpp` | komunikaty diagnostyczne |
@@ -203,7 +227,7 @@ Decyzje, które wyszły z testów:
 
 ## Testy
 
-41 przypadków testowych (Catch2) w `tests/`:
+49 przypadków testowych (Catch2) w `tests/`:
 
 * `test_timecode` – formatowanie, analiza, literał `_tc` (w tym `static_assert`), porównania;
 * `test_text` – słowa, wielkie litery, łamanie wierszy, UTF-8, liczebniki;
@@ -211,6 +235,8 @@ Decyzje, które wyszły z testów:
 * `test_cli` – opcje, wartości domyślne, komunikaty błędów;
 * `test_sample_queue` – kolejność, przepełnienie, producent i konsument w osobnych wątkach;
 * `test_handle` – RAII dla uchwytów z C na „udawanej” bibliotece, cechy typów;
+* `test_captions` – układ napisów: słowa nie przeskakują, przewijanie wierszy,
+  poprawione słowo nie mruga, nowe zdanie od nowego wiersza, karaoke;
 * `test_pipeline` – pętla programu z atrapami źródła i rozpoznawania: zdarzenia do
   wszystkich odbiorców, postęp tylko do chętnych, zatrzymanie domyka zdanie;
 * `test_integration` – prawdziwy model na nagraniu z jego archiwum (WER < 25 %;

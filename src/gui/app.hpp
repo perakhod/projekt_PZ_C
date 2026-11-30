@@ -6,14 +6,20 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include <windows.h>
 
 #include "audio.hpp"
+#include "captions.hpp"
 #include "engine.hpp"
 
 namespace livesubs::gui {
+
+/** Czytelna nazwa modelu z nazwy katalogu. */
+std::string model_label(std::string_view dir_name);
 
 class App {
 public:
@@ -36,6 +42,7 @@ private:
     void copy_text();
     void refresh_devices();
     void check_model();
+    void find_models();
 
     HWND hwnd_;
     float scale_;
@@ -49,6 +56,7 @@ private:
     std::string file_path_;
     bool realtime_ = false;
     std::string model_dir_;
+    std::vector<std::pair<std::string, std::string>> models_;  // (nazwa, katalog) modeli obok domyślnego
     std::string model_checked_;  // dla jakiej ścieżki jest model_status_
     std::string model_status_;   // pusty = model jest
     float pause_ = 0.6f;
@@ -62,6 +70,8 @@ private:
     bool show_about_ = false;
     std::string notice_;
     std::size_t seen_version_ = 0;
+    std::string live_text_;               // zdanie w trakcie, jak ostatnio narysowane
+    std::vector<CaptionWord> live_words_; // jego słowa z chwilą pojawienia się (karaoke)
     bool autostart_ = false;
 };
 

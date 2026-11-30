@@ -9,6 +9,7 @@ list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 include(Catch)
 
 add_executable(livesubs_tests
+    test_captions.cpp
     test_cli.cpp
     test_handle.cpp
     test_integration.cpp

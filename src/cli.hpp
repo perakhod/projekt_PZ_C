@@ -32,6 +32,7 @@ struct Options {
     bool partial = true;
     bool verbose = false;
     bool overlay = false;     // napisy na ekranie zamiast w konsoli
+    bool fast = false;        // model z wyprzedzeniem 80 ms (słowa wcześniej)
     int font_px = 32;         // wielkość liter napisów na ekranie
     int overlay_lines = 2;    // wiersze napisów na ekranie
 };
