@@ -4,7 +4,7 @@
 (np. filmu na YouTube w przeglądarce), z mikrofonu albo z pliku audio.
 Program w C++23 w dwóch wersjach: **okienkowej** (`livesubs-gui.exe`) i
 **konsolowej** (`livesubs.exe`). Rozpoznawanie mowy działa **lokalnie, bez
-internetu**, w dwóch przejściach (jak w pracy dyplomowej): strumieniowy model
+internetu**, w dwóch przejściach: strumieniowy model
 NVIDIA FastConformer pokazuje słowa na bieżąco, a dokładniejszy model Parakeet
 Ultra co ok. 1 s rozpoznaje zdanie jeszcze raz i poprawia tekst na ekranie.
 Oba modele uruchamia biblioteka [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx),
