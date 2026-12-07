@@ -841,12 +841,6 @@ void App::about_window() {
             }
             ImGui::EndTable();
         }
-        ImGui::Dummy(ImVec2{0, 6 * scale_});
-        ImGui::PushFont(fonts_.bold, 0.0f);
-        ImGui::TextUnformatted("Wykorzystanie AI");
-        ImGui::PopFont();
-        ImGui::TextUnformatted("Kod powstał z pomocą asystenta programistycznego Claude Code (Anthropic); "
-                               "autor określił wymagania, przejrzał i przetestował program. Szczegóły: README.md.");
         ImGui::PopTextWrapPos();
     }
     ImGui::End();
