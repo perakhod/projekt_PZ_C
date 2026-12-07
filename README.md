@@ -39,11 +39,15 @@ pobiera modele i uruchamia testy. Programy: `build\release\livesubs-gui.exe` i
 
 | Biblioteka | Wersja | Licencja | Do czego |
 |---|---|---|---|
-| **sherpa-onnx** (C API) + ONNX Runtime | 2.0.3 | Apache-2.0 / MIT | rozpoznawanie mowy |
-| **miniaudio** | 0.11.26 | public domain / MIT-0 | dźwięk komputera, mikrofon, pliki |
-| **Boost.Program_options**, **Boost.Lockfree** | 1.88 | BSL-1.0 | opcje wiersza poleceń, kolejka dźwięku między wątkami |
-| **Dear ImGui** | 1.92.9b | MIT | wersja okienkowa |
+| **sherpa-onnx** (C API) + ONNX Runtime | 2.0.3 | Apache-2.0 / MIT | samo rozpoznawanie mowy: uruchamia oba modele (szybki FastConformer i dokładny Parakeet) |
+| **miniaudio** | 0.11.26 | public domain / MIT-0 | dźwięk: to, co gra komputer (film), mikrofon, pliki WAV / MP3 / FLAC; zamiana na 16 kHz mono dla modelu |
+| **Boost.Program_options** | 1.88 | BSL-1.0 | opcje wiersza poleceń i pomoc `-h` |
+| **Boost.Lockfree** | 1.88 | BSL-1.0 | kolejka bez blokad: dźwięk z karty dźwiękowej trafia do rozpoznawania bez przerw |
+| **Dear ImGui** | 1.92.9b | MIT | okno programu: przyciski, przełączniki, tekst |
 | **Catch2** | 3.8.1 | BSL-1.0 | testy |
+
+Modele (NVIDIA FastConformer, Parakeet Ultra) to nie biblioteki, tylko pliki
+danych; pobiera je `build.bat` (albo `pobierz_modele.bat` w gotowej paczce).
 
 ## Użycie
 
