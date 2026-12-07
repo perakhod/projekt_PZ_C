@@ -1,0 +1,14 @@
+{
+ "config": "ultra",
+ "set": "librispeech_other",
+ "ref_words": 5429,
+ "hyp_words": 5446,
+ "sub": 192,
+ "del": 25,
+ "ins": 42,
+ "wer": 0.04770675999263216,
+ "audio_s": 2292.4,
+ "work_s": 275.5,
+ "rtf": 0.12017972430640377,
+ "date": "2026-12-07 15:22"
+}

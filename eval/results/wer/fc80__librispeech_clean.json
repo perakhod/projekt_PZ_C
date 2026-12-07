@@ -1,0 +1,14 @@
+{
+ "config": "fc80",
+ "set": "librispeech_clean",
+ "ref_words": 6026,
+ "hyp_words": 5980,
+ "sub": 159,
+ "del": 69,
+ "ins": 23,
+ "wer": 0.04165283770328576,
+ "audio_s": 2493.6,
+ "work_s": 280.5,
+ "rtf": 0.11248796920115496,
+ "date": "2026-12-07 14:06"
+}

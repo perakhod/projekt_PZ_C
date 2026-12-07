@@ -1,0 +1,14 @@
+{
+ "config": "gpu",
+ "set": "librispeech_other",
+ "ref_words": 5429,
+ "hyp_words": 5431,
+ "sub": 142,
+ "del": 30,
+ "ins": 32,
+ "wer": 0.03757598084361761,
+ "audio_s": 2292.4,
+ "work_s": 126.3,
+ "rtf": 0.05509509684173791,
+ "date": "2026-12-07 15:44"
+}

@@ -1,0 +1,6 @@
+numpy
+scipy
+soundfile
+pyarrow
+whisper-normalizer
+jiwer

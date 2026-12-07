@@ -244,6 +244,47 @@ się nawet rzadziej; na wyraźnie czytanym tekście trochę częściej. Przesuni
 czasu słów zmierzono dla obu (0,41 i 0,375 s). W oknie programu model wybiera
 się z listy w sekcji „Model rozpoznawania”.
 
+## Eksperymenty: który model jest lepszy
+
+Sześć konfiguracji porównano na sześciu publicznych zbiorach angielskiej mowy z
+ręczną transkrypcją (po 300 wypowiedzi: audiobooki LibriSpeech clean i other,
+Parlament Europejski VoxPopuli, zebrania AMI, telekonferencje Earnings-22,
+różne nagrania People's Speech; razem 3,3 h i 30 454 słowa). Dźwięk szedł do
+programu tą samą drogą co z filmu. Skrypt: `eval/asr_benchmark.py`
+(`fetch`, `run`, `speed`, `report`), pełne wyniki: [eval/results/README.md](eval/results/README.md).
+
+| Konfiguracja | Średni WER (6 zbiorów) | Zebrania AMI | Telekonferencje | Szybkość (× czas rzeczywisty) |
+|---|---|---|---|---|
+| FastConformer 480 ms, jedno przejście | 17,8 % | 26,4 % | 20,4 % | 23× |
+| FastConformer 80 ms (`--fast`), jedno przejście | 16,6 % | 23,8 % | 20,0 % | 9× |
+| k2 Zipformer, jedno przejście | 30,0 % | 45,6 % | 51,3 % | 27× |
+| FastConformer + Parakeet TDT 0.6B v2 | 11,4 % | 15,2 % | 13,2 % | 7× |
+| **FastConformer + Parakeet Ultra (domyślnie)** | **10,6 %** | **13,0 %** | **12,2 %** | 7× |
+| FastConformer + Parakeet v2 fp16, karta graficzna (`--gpu`) | 11,2 % | 13,9 % | 13,4 % | 16× |
+
+![Dokładność i szybkość konfiguracji](eval/results/wer_szybkosc.png)
+
+Wnioski (z nich wynikają ustawienia domyślne):
+
+* **Drugie przejście opłaca się najbardziej**: średnio 17,8 → 10,6 % błędnych
+  słów (o 40 % mniej), na zebraniach 26,4 → 13,0 %. Kosztuje ok. 3× więcej
+  pracy procesora, ale wciąż 7× szybciej niż czas rzeczywisty, więc na żywo
+  jest zapas.
+* **Parakeet Ultra zamiast v2**: lepszy średnio (10,6 vs 11,4 %) i na 5 z 6
+  zbiorów; v2 wygrywa tylko na LibriSpeech other (3,9 vs 4,8 %).
+* **Karta graficzna**: v2 fp16 przez DirectML jest 2,3× szybszy niż Ultra na
+  procesorze (16× vs 7×) przy prawie tej samej dokładności (11,2 %).
+* **Model strumieniowy**: wersja 80 ms myli się trochę rzadziej i pokazuje
+  słowa ok. 0,24 s wcześniej, ale liczy 2,6× dłużej; Zipformer jest
+  najszybszy i dobry na czytanym tekście (LibriSpeech clean 4,4 %), ale na
+  swobodnej rozmowie myli się dwa razy częściej (AMI 45,6 %) – odrzucony.
+  Domyślnie FastConformer 480 ms: szybki, a jego błędy i tak poprawia drugie
+  przejście.
+
+Szybkość: osobny przebieg na AMI, gdy komputer nic innego nie liczył (Ryzen 5
+7600X, 2 wątki; Radeon RX 7900 GRE). WER po normalizacji Whisper (jak w Open
+ASR Leaderboard). Na zbiorach niczego nie strojono.
+
 ## Dokładność: drugie przejście
 
 Model strumieniowy musi decydować o słowie, słysząc tylko 0,48 s do przodu,

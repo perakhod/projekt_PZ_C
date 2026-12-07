@@ -1,0 +1,14 @@
+{
+ "config": "zipformer",
+ "set": "librispeech_other",
+ "ref_words": 5429,
+ "hyp_words": 5366,
+ "sub": 323,
+ "del": 98,
+ "ins": 35,
+ "wer": 0.08399336894455701,
+ "audio_s": 2292.4,
+ "work_s": 84.4,
+ "rtf": 0.036817309370092484,
+ "date": "2026-12-07 14:30"
+}
