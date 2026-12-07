@@ -131,8 +131,7 @@ też krótkie „yeah”, „okay”) jest rozpoznane jeszcze raz.
 | **std::expected** | Gdy coś się nie uda (brak pliku, modelu, urządzenia, zła opcja), funkcja zwraca zrozumiały komunikat zamiast rzucać wyjątek; program pokazuje go użytkownikowi. | `cli.hpp`, `audio.hpp`, `recognizer.hpp` |
 | **std::variant** | Wartość, która jest jedną z kilku rzeczy: źródło to dźwięk komputera, mikrofon *albo* plik; zdarzenie to zdanie w trakcie *albo* zakończone; format to SRT, VTT *albo* tekst. `std::visit` obsługuje każdą możliwość, a kompilator pilnuje, żeby żadnej nie pominąć. | `audio.hpp`, `recognizer.hpp`, `subtitles.hpp` |
 | **Zakresy (ranges)** | Tekst z modelu dzielony na słowa jednym łańcuchem operacji; napisy nad filmem porównują stary i nowy tekst, żeby nie przerysowywać słów, które już stoją. | `text.cpp`, `captions.cpp` |
-| **`operator<=>`** | Porównywanie czasu, słów i bloków napisów jedną linijką. | `timecode.hpp`, `subtitles.hpp` |
-| **Wątki** | Rozpoznawanie działa w osobnym wątku, więc okno nie zamarza; przycisk „Zatrzymaj” kończy je bezpiecznie (`std::jthread`, `std::stop_token`). | `gui/engine.cpp`, `overlay_win32.cpp` |
+
 
 ## Testy
 
