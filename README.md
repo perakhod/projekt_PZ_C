@@ -163,12 +163,4 @@ ctest --preset windows-release
 Asystent programistyczny **Claude Code** (Anthropic) był używany częściowo
 przy pisaniu kodu oraz do przygotowania testów i interfejsu okienkowego.
 Autor określił zakres i wymagania, przejrzał i uruchomił kod, a wyniki testów
-sprawdził na własnym komputerze. Odpowiedzialność za projekt ponosi autor.
-
-## Licencje
-
-Biblioteki: zob. tabela w „Budowanie” (Dear ImGui: okno oparte na przykładzie
-`example_win32_directx11`). Modele: NVIDIA FastConformer i Parakeet TDT 0.6B v2
-– CC BY 4.0 (NVIDIA), Parakeet Ultra – CC BY 4.0 (Moondream, na bazie NVIDIA
-Parakeet v3), k2 Zipformer – Apache-2.0; konwersja ONNX: k2-fsa/sherpa-onnx.
-Modele nie są częścią repozytorium.
+sprawdził na własnym komputerze.
