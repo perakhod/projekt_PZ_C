@@ -13,6 +13,7 @@
 #include <miniaudio.h>
 #pragma warning(pop)
 
+#include "auto_gain.hpp"
 #include "sample_queue.hpp"
 
 namespace livesubs {
@@ -79,6 +80,8 @@ struct LiveSource::Impl {
     SampleQueue<float> queue{kSampleRate * kQueueSeconds};
     std::string name;
     bool fill_silence = false;          // loopback: Windows nic nie wysyła, gdy nic nie gra
+    /** loopback: na części laptopów sygnał jest już ściszony suwakiem głośności (zob. auto_gain.hpp) */
+    std::optional<AutoGain> gain;
     std::chrono::steady_clock::time_point started{};
     std::uint64_t delivered = 0;        // próbki oddane rozpoznawaniu (z ciszą dopełnioną)
     /** chwila ostatniego pakietu z urządzenia (ns zegara steady_clock); zapis z wątku audio */
@@ -143,6 +146,7 @@ std::expected<LiveSource, std::string> LiveSource::open(const InputSpec& input) 
     }
     impl->name = std::format("{}: {}", loopback ? "dźwięk komputera" : "mikrofon", impl->name);
     impl->fill_silence = loopback;
+    if (loopback) impl->gain.emplace(kSampleRate);
     impl->started = std::chrono::steady_clock::now();
     return LiveSource{std::move(impl)};
 }
@@ -169,6 +173,7 @@ std::size_t LiveSource::read(std::span<float> buffer) {
             std::fill_n(buffer.begin(), got, 0.0f);
         }
     }
+    if (d.gain) d.gain->process(buffer.first(got));
     d.delivered += got;
     return got;
 }
