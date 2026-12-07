@@ -72,9 +72,7 @@ stanu (stan, ile dźwięku rozpoznano, opóźnienie, postęp pliku). Pomoc:
 
 Rozpoznawanie działa w osobnym wątku, więc okno nie zamarza. Interfejs: Dear
 ImGui na Direct3D 11, własna kolorystyka, czcionki Segoe UI i ikony Segoe MDL2
-Assets (czcionki systemu Windows). Zrzuty okna do dokumentacji robi sam
-program: `LIVESUBS_SCREENSHOT=plik.bmp` (i `LIVESUBS_SCREENSHOT_AFTER=sekundy`)
-zapisuje klatkę i kończy, bez zajmowania ekranu.
+Assets (czcionki systemu Windows).
 
 ## Funkcje
 
@@ -125,10 +123,6 @@ zapisuje klatkę i kończy, bez zajmowania ekranu.
 Pobrane archiwa są sprawdzane sumą SHA-256. Model można zamienić na k2
 Zipformer (Apache-2.0): `cmake -DMODEL=zipformer -P cmake/download_model.cmake`
 i `--model models/sherpa-onnx-streaming-zipformer-en-2023-06-26`.
-
-Linux: kod się kompiluje (miniaudio, sherpa-onnx), ale gotową bibliotekę
-sherpa-onnx trzeba wskazać (`-DSHERPA_ONNX_ROOT=…`), a dźwięk komputera
-przechwytuje się jako mikrofon „Monitor of …” (`--source mic --device N`).
 
 ## Budowanie
 
@@ -271,7 +265,7 @@ ASR Leaderboard). Na zbiorach niczego nie strojono.
 Model strumieniowy musi decydować o słowie, słysząc tylko 0,48 s do przodu,
 więc na swobodnej rozmowie gubi i myli słowa. Dlatego, tak jak w serwerze
 pracy dyplomowej, mowa jest rozpoznawana drugi raz, w całości, modelem
-nie-strumieniowym (`src/two_pass.hpp`, `src/refiner.*`):
+nie-strumieniowym (`src/two_pass.hpp`, `src/recognizer.*`):
 
 * **zakończone zdanie**: fragment od końca poprzedniego zdania (przerwa do
   10 s) do końca zdania, z zapasem 1 s i 0,3 s ciszy na brzegach – dzięki temu
@@ -334,6 +328,7 @@ Sprawdzone i odrzucone:
 | Plik | Odpowiada za |
 |---|---|
 | `src/pipeline.hpp` | pętla wspólna dla obu wersji: źródło → rozpoznawanie → odbiorcy; koncepty |
+| `src/session.hpp` | też wspólne: jedno albo dwa przejścia, otwarcie źródła dźwięku |
 | `src/main.cpp` | wersja konsolowa: opcje, Ctrl+C, statystyka |
 | `src/gui/gui_main.cpp` | wersja okienkowa: okno Win32, Direct3D 11, czcionka, pętla klatek |
 | `src/gui/app.*` | interfejs (ustawienia, tekst, pasek stanu, pomoc, „O programie”) |
@@ -342,8 +337,7 @@ Sprawdzone i odrzucone:
 | `src/cli.*` | opcje wiersza poleceń (Boost.Program_options), pomoc |
 | `src/audio.*`, `src/miniaudio_impl.cpp` | źródła dźwięku (loopback, mikrofon, plik), lista urządzeń |
 | `src/sample_queue.hpp` | kolejka próbek między wątkami (Boost.Lockfree) |
-| `src/recognizer.*` | obudowa C API sherpa-onnx (RAII), wypowiedzi i ich czas |
-| `src/refiner.*` | drugie przejście: model nie-strumieniowy Parakeet (offline C API sherpa-onnx) |
+| `src/recognizer.*` | obudowa C API sherpa-onnx (RAII): model strumieniowy (wypowiedzi i ich czas), drugie przejście (Parakeet), wczytanie obu |
 | `src/two_pass.hpp` | `TwoPass<First, Second>`: historia dźwięku, wybór słów zdania, zastępowanie zdań, poprawianie zdania w trakcie |
 | `src/subtitles.*` | słowa → bloki napisów, formaty SRT / WebVTT / tekst, zapis |
 | `src/timecode.*` | czas napisów (std::chrono), literał `"…"_tc` |

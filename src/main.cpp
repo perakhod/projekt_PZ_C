@@ -3,7 +3,8 @@
 //
 //   wątek audio (miniaudio) ──► SampleQueue ──► pętla rozpoznawania ──► terminal, plik napisów
 //
-// Pętla rozpoznawania i odbiorcy wspólni z wersją okienkową: pipeline.hpp.
+// Pętla rozpoznawania i odbiorcy wspólni z wersją okienkową: pipeline.hpp,
+// wczytanie modeli i otwarcie źródła: session.hpp.
 // Zagadnienia C++ w tym pliku: std::variant + std::visit (rodzaj wejścia),
 // std::expected, zagnieżdżone lambdy generyczne (cztery zestawy odbiorców z
 // jednego szablonu run()), std::chrono.
@@ -11,12 +12,14 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <concepts>
 #include <csignal>
 #include <cstdlib>
 #include <format>
 #include <iostream>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "audio.hpp"
@@ -24,9 +27,7 @@
 #include "log.hpp"
 #include "overlay.hpp"
 #include "pipeline.hpp"
-#include "recognizer.hpp"
-#include "refiner.hpp"
-#include "two_pass.hpp"
+#include "session.hpp"
 #include "subtitles.hpp"
 #include "terminal.hpp"
 #include "text.hpp"
@@ -69,46 +70,21 @@ int list_all_devices() {
 int run_program(const Options& o) {
     if (o.verbose) log::threshold() = log::Level::debug;
 
-    // model
-    // --fast: ten sam katalog models/, model z wyprzedzeniem 80 ms
-    const auto model_dir = o.model_dir ? *o.model_dir
-                         : o.fast       ? default_model_dir().parent_path() / kFastModel
-                                        : default_model_dir();
-    auto files = ModelFiles::find(model_dir);
-    if (!files) {
-        log::error(files.error());
-        return 2;
-    }
-    const auto onset = o.onset_ms ? Millis{*o.onset_ms} : default_onset(files->name);
+    // modele: --fast to ten sam katalog models/, model z wyprzedzeniem 80 ms
     const auto load_start = Clock::now();
-    auto recognizer = Recognizer::create({*files, o.threads, static_cast<float>(o.pause), 20.0f, onset});
-    if (!recognizer) {
-        log::error(recognizer.error());
+    auto models = load_models({o.model_dir ? *o.model_dir
+                               : o.fast    ? default_model_dir().parent_path() / kFastModel
+                                           : default_model_dir(),
+                               o.refine_model, o.refine, o.threads, static_cast<float>(o.pause),
+                               o.onset_ms ? std::optional{Millis{*o.onset_ms}} : std::nullopt});
+    if (!models) {
+        log::error(models.error());
         return 2;
     }
-    log::info("Model: ", files->name, " (wczytany w ",
-              std::chrono::duration_cast<Millis>(Clock::now() - load_start).count(), " ms, ",
-              o.threads, " wątki, przesunięcie słów ", onset.count(), " ms)");
-
-    // drugie przejście: dokładniejsze zdania, jeśli jest model Parakeet
-    std::optional<Refiner> refiner;
-    if (o.refine) {
-        const auto dir = o.refine_model.value_or(model_dir.parent_path() / kRefinerModel);
-        if (auto rf = ModelFiles::find(dir); !rf) {
-            log::warn("bez drugiego przejścia (więcej błędów): brak modelu ", dir.string(),
-                      "; pobierz: pobierz_modele.bat (gotowa paczka) albo cmake -DMODEL=parakeet -P cmake/download_model.cmake");
-        } else {
-            const auto start = Clock::now();
-            auto created = Refiner::create(*rf, o.threads);
-            if (!created) {
-                log::error(created.error());
-                return 2;
-            }
-            refiner.emplace(std::move(*created));
-            log::info("Drugie przejście: ", rf->name, " (wczytany w ",
-                      std::chrono::duration_cast<Millis>(Clock::now() - start).count(), " ms)");
-        }
-    }
+    log::info("Model: ", models->first_name, models->second ? " + " + models->second_name : std::string{},
+              " (wczytane w ", std::chrono::duration_cast<Millis>(Clock::now() - load_start).count(), " ms, ",
+              o.threads, " wątki, przesunięcie słów ", models->onset.count(), " ms)");
+    if (!models->note.empty()) log::warn(models->note);
 
     // plik napisów
     std::optional<SubtitleFile> file;
@@ -141,14 +117,13 @@ int run_program(const Options& o) {
 
     std::signal(SIGINT, on_interrupt);
 
-    // źródło dźwięku: wariant -> konkretny typ -> ta sama pętla run(); odbiorcy:
+    // źródło dźwięku -> jedno albo dwa przejścia -> ta sama pętla run(); odbiorcy:
     // ekran albo konsola, do tego plik albo nic (cztery zestawy, jeden szablon)
-    auto go = [&](auto& source, bool live) {
+    const auto stats = with_source(o.input, [&](auto& source, bool live) {
         log::info("Źródło: ", source.name(), live ? ". Zakończenie: Ctrl+C" : "");
         const RunOptions run_options{live, o.stop_after};
         auto interrupted = [] { return g_stop.load(); };
-        // jedno albo dwa przejścia: ten sam szablon run() (oba spełniają SpeechRecognizer)
-        auto with_recognizer = [&](auto& rec) {
+        auto result = with_passes(*models, live, [&](auto& rec) {
             auto with_file = [&](auto& screen) {
                 if (file) {
                     FileSink to_file{*file, o.limits};
@@ -163,38 +138,15 @@ int run_program(const Options& o) {
             }
             TerminalSink to_terminal{terminal};
             return with_file(to_terminal);
-        };
-        if (refiner) {
-            TwoPass two{std::move(*recognizer), std::move(*refiner), kRefinerOnset, run_options.live};
-            auto stats = with_recognizer(two);
-            log::debug("drugie przejście: poprawione zdania ", two.refined(), ", bez zmian ", two.kept(),
-                       ", podgląd zdania w trakcie ", two.live_updates(), " razy");
-            return stats;
+        });
+        if constexpr (std::same_as<std::remove_cvref_t<decltype(source)>, LiveSource>) {
+            if (const auto lost = source.dropped(); lost > 0) {
+                log::warn("zgubiono ", lost, " próbek (", static_cast<double>(lost) / kSampleRate,
+                          " s): rozpoznawanie nie nadążało; spróbuj --threads 4");
+            }
         }
-        return with_recognizer(*recognizer);
-    };
-
-    std::expected<RunStats, std::string> stats = std::visit(
-        overloaded{
-            [&](const FileInput& f) -> std::expected<RunStats, std::string> {
-                auto source = FileSource::open(f);
-                if (!source) return std::unexpected(source.error());
-                return go(*source, f.realtime);
-            },
-            [&](const auto& device) -> std::expected<RunStats, std::string> {
-                auto source = LiveSource::open(InputSpec{device});
-                if (!source) return std::unexpected(source.error());
-                auto s = go(*source, true);
-                log::debug("cisza dopełniona: ", static_cast<double>(source->filled()) / kSampleRate, " s w ",
-                           source->fills(), " przerwach");
-                if (const auto lost = source->dropped(); lost > 0) {
-                    log::warn("zgubiono ", lost, " próbek (", static_cast<double>(lost) / kSampleRate,
-                              " s): rozpoznawanie nie nadążało; spróbuj --threads 4");
-                }
-                return s;
-            },
-        },
-        o.input);
+        return result;
+    });
     terminal.clear_partial();
     if (!stats) {
         log::error(stats.error());

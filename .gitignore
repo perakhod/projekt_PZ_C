@@ -18,3 +18,4 @@ eval/.bin/
 # gotowe paczki (package.bat)
 dist/
 eval/*.log
+__pycache__/

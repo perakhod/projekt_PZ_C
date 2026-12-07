@@ -30,7 +30,6 @@ public:
     void clear_partial();
 
     /** Wyjście to konsola (a nie plik lub potok)? */
-    [[nodiscard]] bool interactive() const { return interactive_; }
 
 private:
     [[nodiscard]] std::size_t width() const;

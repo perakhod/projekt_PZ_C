@@ -4,10 +4,7 @@
 #include <format>
 #include <type_traits>
 
-#include "pipeline.hpp"
-#include "recognizer.hpp"
-#include "refiner.hpp"
-#include "two_pass.hpp"
+#include "session.hpp"
 #include "text.hpp"
 
 namespace livesubs::gui {
@@ -42,7 +39,7 @@ void Engine::start(EngineConfig config) {
     stop();
     update([](EngineView& v) {
         v.state = EngineState::loading;
-        v.message = "Wczytywanie modelu…";
+        v.message = "Wczytywanie modeli…";
         v.partial.clear();
         v.audio = {};
         v.lag = Seconds{0};
@@ -100,21 +97,8 @@ void Engine::work(std::stop_token stop, EngineConfig config) {
         });
     };
 
-    auto files = ModelFiles::find(config.model_dir);
-    if (!files) return fail(files.error());
-    auto recognizer = Recognizer::create({*files, config.threads, config.pause, 20.0f, default_onset(files->name)});
-    if (!recognizer) return fail(recognizer.error());
-
-    std::optional<Refiner> refiner;
-    if (config.refine) {
-        update([](EngineView& v) { v.message = "Wczytywanie modelu drugiego przejścia…"; });
-        auto rf = ModelFiles::find(config.model_dir.parent_path() / kRefinerModel);
-        if (!rf) return fail("brak modelu drugiego przejścia (Parakeet): pobierz go poleceniem "
-                             "pobierz_modele.bat albo cmake -DMODEL=parakeet -P cmake/download_model.cmake, albo wybierz „Najszybciej”");
-        auto created = Refiner::create(*rf, config.threads);
-        if (!created) return fail(created.error());
-        refiner.emplace(std::move(*created));
-    }
+    auto models = load_models({config.model_dir, std::nullopt, config.refine, config.threads, config.pause, std::nullopt});
+    if (!models) return fail(models.error());
 
     std::optional<Overlay> overlay;
     if (config.overlay) {
@@ -125,49 +109,30 @@ void Engine::work(std::stop_token stop, EngineConfig config) {
 
     ViewSink to_view{*this};
     auto stopped = [&stop] { return stop.stop_requested(); };
-    auto go = [&](auto& source, bool live) {
+    const auto result = with_source(config.input, [&](auto& source, bool live) {
+        // rodzaj źródła znany w czasie kompilacji (każde ma swoją kopię tej lambdy)
+        constexpr bool is_file = std::same_as<std::remove_cvref_t<decltype(source)>, FileSource>;
         update([&](EngineView& v) {
             v.state = EngineState::running;
             v.source_name = source.name();
-            // rodzaj źródła znany w czasie kompilacji (każde ma swoją kopię tej lambdy)
-            if constexpr (std::same_as<std::remove_cvref_t<decltype(source)>, FileSource>) {
+            if constexpr (is_file) {
                 v.message = live ? "Odtwarzanie pliku" : "Rozpoznawanie pliku";
+                v.duration = source.duration();
             } else {
                 v.message = "Słucham";
             }
         });
         const RunOptions options{live, std::nullopt};
-        auto with_recognizer = [&](auto& rec) {
+        auto stats = with_passes(*models, live, [&](auto& rec) {
             if (overlay) {
                 OverlaySink to_overlay{*overlay};
                 return run(source, rec, options, stopped, to_view, to_overlay);
             }
             return run(source, rec, options, stopped, to_view);
-        };
-        if (refiner) {
-            TwoPass two{std::move(*recognizer), std::move(*refiner), kRefinerOnset, live};
-            return with_recognizer(two);
-        }
-        return with_recognizer(*recognizer);
-    };
-
-    const auto result = std::visit(
-        overloaded{
-            [&](const FileInput& f) -> std::expected<RunStats, std::string> {
-                auto source = FileSource::open(f);
-                if (!source) return std::unexpected(source.error());
-                update([&](EngineView& v) { v.duration = source->duration(); });
-                return go(*source, f.realtime);
-            },
-            [&](const auto& device) -> std::expected<RunStats, std::string> {
-                auto source = LiveSource::open(InputSpec{device});
-                if (!source) return std::unexpected(source.error());
-                auto stats = go(*source, true);
-                update([&](EngineView& v) { v.dropped = source->dropped(); });
-                return stats;
-            },
-        },
-        config.input);
+        });
+        if constexpr (!is_file) update([&](EngineView& v) { v.dropped = source.dropped(); });
+        return stats;
+    });
     if (!result) return fail(result.error());
 
     const auto* file = std::get_if<FileInput>(&config.input);

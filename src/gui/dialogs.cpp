@@ -37,26 +37,6 @@ std::optional<std::filesystem::path> choose_audio_file(HWND owner) {
     return result_path(dlg.Get());
 }
 
-std::optional<std::filesystem::path> choose_folder(HWND owner, const std::filesystem::path& start) {
-    ComPtr<IFileOpenDialog> dlg;
-    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(dlg.GetAddressOf())))) {
-        return std::nullopt;
-    }
-    DWORD flags = 0;
-    dlg->GetOptions(&flags);
-    dlg->SetOptions(flags | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-    dlg->SetTitle(L"Katalog modelu sherpa-onnx (z plikami encoder/decoder/joiner .onnx i tokens.txt)");
-    std::error_code ec;
-    if (const auto folder = std::filesystem::absolute(start, ec); !ec && std::filesystem::is_directory(folder, ec)) {
-        ComPtr<IShellItem> item;
-        if (SUCCEEDED(SHCreateItemFromParsingName(folder.c_str(), nullptr, IID_PPV_ARGS(item.GetAddressOf())))) {
-            dlg->SetFolder(item.Get());
-        }
-    }
-    if (FAILED(dlg->Show(owner))) return std::nullopt;
-    return result_path(dlg.Get());
-}
-
 std::optional<std::filesystem::path> choose_subtitle_file(HWND owner, std::wstring_view default_name) {
     ComPtr<IFileSaveDialog> dlg;
     if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(dlg.GetAddressOf())))) {

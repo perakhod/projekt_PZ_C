@@ -13,7 +13,6 @@
 #include "captions.hpp"
 #include "dialogs.hpp"
 #include "recognizer.hpp"
-#include "refiner.hpp"
 #include "text.hpp"
 #include "version.hpp"
 
@@ -33,18 +32,18 @@ const ImVec4 kLive{0.78f, 0.81f, 0.88f, 1.0f};       // zdanie w trakcie
 const ImVec4 kHighlight{1.0f, 0.84f, 0.28f, 1.0f};  // najnowsze słowa (karaoke)
 
 // znaki ikon z czcionki Segoe MDL2 Assets (Windows 10/11)
-constexpr const char* kIconSpeaker = "";
-constexpr const char* kIconMic = "";
-constexpr const char* kIconFile = "";
-constexpr const char* kIconPlay = "";
-constexpr const char* kIconStop = "";
-constexpr const char* kIconSave = "";
-constexpr const char* kIconCopy = "";
-constexpr const char* kIconClear = "";
-constexpr const char* kIconHelp = "";
-constexpr const char* kIconInfo = "";
-constexpr const char* kIconScreen = "";
-constexpr const char* kIconSettings = "";
+constexpr const char* kIconSpeaker = "\uE767";
+constexpr const char* kIconMic = "\uE720";
+constexpr const char* kIconFile = "\uE8E5";
+constexpr const char* kIconPlay = "\uE768";
+constexpr const char* kIconStop = "\uE71A";
+constexpr const char* kIconSave = "\uE74E";
+constexpr const char* kIconCopy = "\uE8C8";
+constexpr const char* kIconClear = "\uE74D";
+constexpr const char* kIconHelp = "\uE897";
+constexpr const char* kIconInfo = "\uE946";
+constexpr const char* kIconScreen = "\uE7F4";
+constexpr const char* kIconSettings = "\uE713";
 
 ImVec4 with_alpha(ImVec4 c, float a) { return {c.x, c.y, c.z, a}; }
 ImVec4 mix(ImVec4 a, ImVec4 b, float t) {
@@ -312,7 +311,6 @@ void App::refresh_devices() {
 std::string model_label(std::string_view dir_name) {
     if (dir_name.contains("fast-conformer") && dir_name.contains("-80ms")) return "FastConformer 80 ms – szybszy";
     if (dir_name.contains("fast-conformer") && dir_name.contains("-480ms")) return "FastConformer 480 ms – domyślny";
-    if (dir_name.contains("fast-conformer") && dir_name.contains("-1040ms")) return "FastConformer 1040 ms – wolniejszy";
     if (dir_name.contains("zipformer")) return "Zipformer";
     return std::string{dir_name};
 }
@@ -492,7 +490,7 @@ void App::advanced_settings() {
     }
 
     ImGui::TextColored(kMuted, "Szybki model (napisy na bieżąco)");
-    ImGui::SetNextItemWidth(-bw - ImGui::GetStyle().ItemSpacing.x);
+    ImGui::SetNextItemWidth(-FLT_MIN);
     const auto current = model_label(std::filesystem::path{model_dir_}.filename().string());
     if (ImGui::BeginCombo("##model", current.c_str())) {
         for (const auto& [name, path] : models_) {
@@ -500,13 +498,6 @@ void App::advanced_settings() {
             ImGui::SetItemTooltip("%s", path.c_str());
         }
         ImGui::EndCombo();
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Inny…", ImVec2(bw, 0))) {
-        if (const auto p = choose_folder(hwnd_, model_dir_)) {
-            model_dir_ = p->string();
-            find_models();
-        }
     }
     help_marker("480 ms: dokładniejszy na wyraźnie czytanym tekście. 80 ms: słowa ok. 0,25 s wcześniej. "
                 "Porównanie na publicznych zbiorach: eval/results/README.md.");
@@ -788,7 +779,7 @@ void App::help_window() {
         section("Gdy coś nie działa");
         bullet("Brak tekstu przy „dźwięku komputera”: w ustawieniach zaawansowanych wybierz urządzenie, na którym "
                "naprawdę gra dźwięk (przycisk Odśwież po podłączeniu słuchawek).");
-        bullet("„nie ma katalogu modelu”: pobierz modele (README, „Budowanie”) albo wskaż katalog przyciskiem „Inny…”.");
+        bullet("„nie ma katalogu modelu”: uruchom pobierz_modele.bat (folder programu).");
         bullet("Napisy się spóźniają: wybierz „Najszybciej” albo zwiększ liczbę wątków (ustawienia zaawansowane).");
         section("Ograniczenia");
         ImGui::TextUnformatted("Tylko język angielski. Napisy pojawiają się ok. 0,5–1 s po wypowiedzeniu słów "

@@ -2,13 +2,8 @@
 // (na podstawie przykładu examples/example_win32_directx11 z repozytorium
 // Dear ImGui, licencja MIT). Logika interfejsu: app.cpp, rozpoznawanie: engine.cpp.
 
-#include <chrono>
-#include <cstdint>
-#include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <optional>
-#include <vector>
 
 #include <d3d11.h>
 #include <imgui.h>
@@ -69,55 +64,6 @@ struct Graphics {
 };
 
 Graphics g_gfx;
-
-/**
- * Zapis bieżącej ramki do pliku BMP (zrzuty ekranu do dokumentacji i
- * sprawdzania wyglądu bez zajmowania ekranu: zmienna LIVESUBS_SCREENSHOT).
- */
-bool save_frame(const std::filesystem::path& path) {
-    ComPtr<ID3D11Texture2D> back;
-    if (FAILED(g_gfx.swap_chain->GetBuffer(0, IID_PPV_ARGS(back.GetAddressOf())))) return false;
-    D3D11_TEXTURE2D_DESC desc{};
-    back->GetDesc(&desc);
-    desc.Usage = D3D11_USAGE_STAGING;
-    desc.BindFlags = 0;
-    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    desc.MiscFlags = 0;
-    ComPtr<ID3D11Texture2D> staging;
-    if (FAILED(g_gfx.device->CreateTexture2D(&desc, nullptr, staging.GetAddressOf()))) return false;
-    g_gfx.context->CopyResource(staging.Get(), back.Get());
-    D3D11_MAPPED_SUBRESOURCE m{};
-    if (FAILED(g_gfx.context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &m))) return false;
-    const auto w = desc.Width, h = desc.Height;
-    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(w) * h * 4);
-    for (UINT y = 0; y < h; ++y) {
-        const auto* src = static_cast<const std::uint8_t*>(m.pData) + static_cast<std::size_t>(y) * m.RowPitch;
-        auto* dst = pixels.data() + static_cast<std::size_t>(y) * w * 4;
-        for (UINT x = 0; x < w; ++x) {  // RGBA -> BGRA
-            dst[x * 4 + 0] = src[x * 4 + 2];
-            dst[x * 4 + 1] = src[x * 4 + 1];
-            dst[x * 4 + 2] = src[x * 4 + 0];
-            dst[x * 4 + 3] = 255;
-        }
-    }
-    g_gfx.context->Unmap(staging.Get(), 0);
-    BITMAPFILEHEADER fh{};
-    BITMAPINFOHEADER ih{};
-    ih.biSize = sizeof(ih);
-    ih.biWidth = static_cast<LONG>(w);
-    ih.biHeight = -static_cast<LONG>(h);  // wiersze od góry
-    ih.biPlanes = 1;
-    ih.biBitCount = 32;
-    ih.biCompression = BI_RGB;
-    fh.bfType = 0x4D42;  // "BM"
-    fh.bfOffBits = sizeof(fh) + sizeof(ih);
-    fh.bfSize = fh.bfOffBits + static_cast<DWORD>(pixels.size());
-    std::ofstream out{path, std::ios::binary};
-    out.write(reinterpret_cast<const char*>(&fh), sizeof(fh));
-    out.write(reinterpret_cast<const char*>(&ih), sizeof(ih));
-    out.write(reinterpret_cast<const char*>(pixels.data()), static_cast<std::streamsize>(pixels.size()));
-    return static_cast<bool>(out);
-}
 
 LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp)) return true;
@@ -265,13 +211,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         LocalFree(argv);
     }
 
-    // LIVESUBS_SCREENSHOT=plik.bmp [LIVESUBS_SCREENSHOT_AFTER=sekundy]: zapisz ramkę i zakończ
-    std::optional<std::filesystem::path> screenshot;
-    double screenshot_after = 2.0;
-    if (const wchar_t* shot = _wgetenv(L"LIVESUBS_SCREENSHOT"); shot && *shot) screenshot = std::filesystem::path{shot};
-    if (const wchar_t* after = _wgetenv(L"LIVESUBS_SCREENSHOT_AFTER"); after && *after) screenshot_after = _wtof(after);
-    const auto started = std::chrono::steady_clock::now();
-
     {
         livesubs::gui::App app{hwnd, scale, fonts, start_file};
         bool done = false;
@@ -284,7 +223,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             }
             if (done) break;
             // okno zminimalizowane lub zasłonięte: nie rysuj, oszczędzaj procesor dla rozpoznawania
-            if (!screenshot && g_gfx.occluded && g_gfx.swap_chain->Present(0, DXGI_PRESENT_TEST) == DXGI_STATUS_OCCLUDED) {
+            if (g_gfx.occluded && g_gfx.swap_chain->Present(0, DXGI_PRESENT_TEST) == DXGI_STATUS_OCCLUDED) {
                 Sleep(20);
                 continue;
             }
@@ -298,11 +237,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
 
             ImGui_ImplDX11_NewFrame();
             ImGui_ImplWin32_NewFrame();
-            if (screenshot) {  // okno może być zminimalizowane: rozmiar ramki z bufora
-                DXGI_SWAP_CHAIN_DESC d{};
-                g_gfx.swap_chain->GetDesc(&d);
-                ImGui::GetIO().DisplaySize = ImVec2(static_cast<float>(d.BufferDesc.Width), static_cast<float>(d.BufferDesc.Height));
-            }
             ImGui::NewFrame();
             app.frame();
             ImGui::Render();
@@ -313,10 +247,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             g_gfx.context->OMSetRenderTargets(1, &target, nullptr);
             g_gfx.context->ClearRenderTargetView(target, clear);
             ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-            if (screenshot && std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() > screenshot_after) {
-                save_frame(*screenshot);
-                break;
-            }
             g_gfx.occluded = g_gfx.swap_chain->Present(1, 0) == DXGI_STATUS_OCCLUDED;  // z synchronizacją pionową
         }
     }  // App (i silnik rozpoznawania) kończy się przed zamknięciem grafiki

@@ -9,9 +9,7 @@
 #include "audio.hpp"
 #include "text.hpp"
 
-#if defined(_WIN32)
 #include <windows.h>
-#endif
 
 namespace livesubs {
 
@@ -76,10 +74,8 @@ std::expected<ModelFiles, std::string> ModelFiles::find(const fs::path& dir) {
 fs::path default_model_dir() {
     if (const char* env = std::getenv("LIVESUBS_MODEL"); env && *env) return env;
     fs::path exe_dir = fs::current_path();
-#if defined(_WIN32)
     wchar_t buf[MAX_PATH];
     if (const auto n = GetModuleFileNameW(nullptr, buf, MAX_PATH); n > 0 && n < MAX_PATH) exe_dir = fs::path{buf}.parent_path();
-#endif
     for (const auto& base : {fs::current_path(), exe_dir, exe_dir / "..", exe_dir / ".." / ".."}) {
         const auto candidate = base / "models" / kDefaultModel;
         std::error_code ec;
@@ -227,6 +223,87 @@ void Recognizer::collect(std::vector<RecognitionEvent>& out, bool final) {
         SherpaOnnxOnlineStreamReset(rec_.get(), stream_.get());
         emitted_ = last_count_ = 0;
     }
+}
+
+
+// ── drugie przejście ─────────────────────────────────────────────────────────
+
+namespace {
+
+inline const SherpaOnnxOfflineRecognizer* create_offline(const SherpaOnnxOfflineRecognizerConfig* cfg) {
+    return SherpaOnnxCreateOfflineRecognizer(cfg);
+}
+inline const SherpaOnnxOfflineStream* create_offline_stream(const SherpaOnnxOfflineRecognizer* r) { return SherpaOnnxCreateOfflineStream(r); }
+inline void destroy_offline_stream(const SherpaOnnxOfflineStream* s) { SherpaOnnxDestroyOfflineStream(s); }
+inline void destroy_offline_result(const SherpaOnnxOfflineRecognizerResult* r) { SherpaOnnxDestroyOfflineRecognizerResult(r); }
+
+}  // namespace
+
+std::expected<Refiner, std::string> Refiner::create(const ModelFiles& files, int threads) {
+    const auto encoder = files.encoder.string();
+    const auto decoder = files.decoder.string();
+    const auto joiner = files.joiner.string();
+    const auto tokens = files.tokens.string();
+
+    SherpaOnnxOfflineRecognizerConfig cfg{};
+    cfg.feat_config.sample_rate = static_cast<int32_t>(kSampleRate);
+    cfg.feat_config.feature_dim = 80;
+    cfg.model_config.transducer.encoder = encoder.c_str();
+    cfg.model_config.transducer.decoder = decoder.c_str();
+    cfg.model_config.transducer.joiner = joiner.c_str();
+    cfg.model_config.tokens = tokens.c_str();
+    cfg.model_config.num_threads = threads;
+    cfg.model_config.provider = "cpu";
+    cfg.model_config.model_type = "nemo_transducer";
+    cfg.decoding_method = "greedy_search";
+
+    auto rec = make_handle<&create_offline, &detail::destroy_offline>(&cfg);
+    if (!rec) {
+        return std::unexpected(std::format("sherpa-onnx nie wczytał modelu drugiego przejścia z '{}'",
+                                           files.encoder.parent_path().string()));
+    }
+    return Refiner{std::move(rec)};
+}
+
+std::vector<Word> Refiner::decode(std::span<const float> samples, Millis offset) const {
+    if (samples.size() < kSampleRate / 10) return {};
+    const auto stream = make_handle<&create_offline_stream, &destroy_offline_stream>(rec_.get());
+    if (!stream) return {};
+    SherpaOnnxAcceptWaveformOffline(stream.get(), static_cast<int32_t>(kSampleRate), samples.data(),
+                                    static_cast<int32_t>(samples.size()));
+    SherpaOnnxDecodeOfflineStream(rec_.get(), stream.get());
+    const auto result = CHandle<const SherpaOnnxOfflineRecognizerResult, &destroy_offline_result>{
+        SherpaOnnxGetOfflineStreamResult(stream.get())};
+    if (!result || !result->timestamps || result->count <= 0) return {};
+    const std::vector<std::string> tokens(result->tokens_arr, result->tokens_arr + result->count);
+    const std::span<const float> times{result->timestamps, static_cast<std::size_t>(result->count)};
+    const auto end = Timecode{offset + std::chrono::round<Millis>(Seconds{static_cast<double>(samples.size()) / kSampleRate})};
+    return words_from_tokens(tokens, times, offset, end);
+}
+
+// ── oba modele ───────────────────────────────────────────────────────────────
+
+std::expected<Models, std::string> load_models(const ModelOptions& o) {
+    auto files = ModelFiles::find(o.model_dir);
+    if (!files) return std::unexpected(files.error());
+    const auto onset = o.onset.value_or(default_onset(files->name));
+    auto first = Recognizer::create({*files, o.threads, o.pause, 20.0f, onset});
+    if (!first) return std::unexpected(first.error());
+    Models m{std::move(*first), std::nullopt, files->name, {}, onset, {}};
+    if (!o.refine) return m;
+
+    const auto dir = o.refine_dir.value_or(o.model_dir.parent_path() / kRefinerModel);
+    auto rf = ModelFiles::find(dir);
+    if (!rf) {
+        m.note = std::format("bez drugiego przejścia (więcej błędów): brak modelu {}; pobierz: pobierz_modele.bat "
+                             "(gotowa paczka) albo cmake -DMODEL=parakeet -P cmake/download_model.cmake", dir.string());
+        return m;
+    }
+    auto second = Refiner::create(*rf, o.threads);
+    if (!second) return std::unexpected(second.error());
+    m.second.emplace(std::move(*second));
+    m.second_name = rf->name;
+    return m;
 }
 
 }  // namespace livesubs

@@ -105,8 +105,6 @@ struct LiveSource::Impl {
     std::uint64_t delivered = 0;        // próbki oddane rozpoznawaniu (z ciszą dopełnioną)
     /** chwila ostatniego pakietu z urządzenia (ns zegara steady_clock); zapis z wątku audio */
     std::atomic<std::int64_t> last_packet_ns{0};
-    std::uint64_t filled = 0;           // próbki ciszy dopełnionej
-    std::uint64_t fills = 0;            // ile razy dopełniano
 
     ~Impl() {
         if (device_ok) ma_device_uninit(&device);
@@ -135,13 +133,6 @@ std::expected<LiveSource, std::string> LiveSource::open(const InputSpec& input) 
 
     auto impl = std::make_unique<Impl>();
     if (!impl->context.ok) return std::unexpected(std::string{"nie można zainicjować podsystemu audio"});
-#if !defined(_WIN32)
-    if (loopback) {
-        return std::unexpected(std::string{
-            "przechwytywanie dźwięku komputera (loopback) działa tylko w systemie Windows (WASAPI); "
-            "na Linuksie wybierz urządzenie „Monitor of …” jako mikrofon (--source mic --device N)"});
-    }
-#endif
     auto lists = devices(impl->context);
     if (!lists) return std::unexpected(lists.error());
     // dla loopback urządzeniem jest wyjście (głośniki), a nie wejście
@@ -198,8 +189,6 @@ std::size_t LiveSource::read(std::span<float> buffer) {
         if (due > d.delivered + slack) {
             got = static_cast<std::size_t>(std::min<std::uint64_t>(buffer.size(), due - d.delivered - slack));
             std::fill_n(buffer.begin(), got, 0.0f);
-            d.filled += got;
-            ++d.fills;
         }
     }
     d.delivered += got;
@@ -208,8 +197,6 @@ std::size_t LiveSource::read(std::span<float> buffer) {
 
 std::string LiveSource::name() const { return impl_->name; }
 std::uint64_t LiveSource::dropped() const { return impl_->queue.dropped(); }
-std::uint64_t LiveSource::filled() const { return impl_->filled; }
-std::uint64_t LiveSource::fills() const { return impl_->fills; }
 
 // ── plik ─────────────────────────────────────────────────────────────────────
 
@@ -239,11 +226,7 @@ std::expected<FileSource, std::string> FileSource::open(const FileInput& input) 
     }
     auto impl = std::make_unique<Impl>();
     const ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, 1, kSampleRate);
-#if defined(_WIN32)
     const auto r = ma_decoder_init_file_w(input.path.wstring().c_str(), &cfg, &impl->decoder);
-#else
-    const auto r = ma_decoder_init_file(input.path.string().c_str(), &cfg, &impl->decoder);
-#endif
     if (r != MA_SUCCESS) {
         return std::unexpected(std::format("nie można odczytać pliku '{}' ({}); obsługiwane: WAV, MP3, FLAC",
                                            input.path.string(), ma_result_description(r)));

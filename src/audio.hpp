@@ -86,9 +86,6 @@ public:
     [[nodiscard]] std::string name() const;
     /** Próbki zgubione, bo rozpoznawanie nie nadążało (kolejka pełna). */
     [[nodiscard]] std::uint64_t dropped() const;
-    /** Cisza dopełniona, gdy urządzenie nic nie przysyłało (próbki, liczba przerw). */
-    [[nodiscard]] std::uint64_t filled() const;
-    [[nodiscard]] std::uint64_t fills() const;
 
 private:
     struct Impl;

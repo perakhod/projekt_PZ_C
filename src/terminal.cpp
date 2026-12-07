@@ -6,13 +6,8 @@
 
 #include "text.hpp"
 
-#if defined(_WIN32)
 #include <io.h>
 #include <windows.h>
-#else
-#include <sys/ioctl.h>
-#include <unistd.h>
-#endif
 
 namespace livesubs {
 
@@ -23,13 +18,7 @@ constexpr std::string_view kDim = "\x1b[2m";
 constexpr std::string_view kCyan = "\x1b[36m";
 constexpr std::string_view kReset = "\x1b[0m";
 
-bool stdout_is_terminal() {
-#if defined(_WIN32)
-    return _isatty(_fileno(stdout)) != 0;
-#else
-    return isatty(fileno(stdout)) != 0;
-#endif
-}
+bool stdout_is_terminal() { return _isatty(_fileno(stdout)) != 0; }
 
 /** Ostatnie `n` znaków UTF-8 napisu (koniec zdania jest najświeższy). */
 std::string_view utf8_tail(std::string_view s, std::size_t n) {
@@ -43,7 +32,6 @@ std::string_view utf8_tail(std::string_view s, std::size_t n) {
 }  // namespace
 
 void setup_console() {
-#if defined(_WIN32)
     SetConsoleOutputCP(CP_UTF8);
     for (const DWORD which : {STD_OUTPUT_HANDLE, STD_ERROR_HANDLE}) {
         const HANDLE h = GetStdHandle(which);
@@ -52,7 +40,6 @@ void setup_console() {
             SetConsoleMode(h, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
         }
     }
-#endif
 }
 
 Terminal::Terminal(Options options) : options_{options}, interactive_{stdout_is_terminal()} {
@@ -62,15 +49,10 @@ Terminal::Terminal(Options options) : options_{options}, interactive_{stdout_is_
 Terminal::~Terminal() { clear_partial(); }
 
 std::size_t Terminal::width() const {
-#if defined(_WIN32)
     CONSOLE_SCREEN_BUFFER_INFO info{};
     if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info)) {
         return static_cast<std::size_t>(info.srWindow.Right - info.srWindow.Left + 1);
     }
-#else
-    winsize ws{};
-    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0) return ws.ws_col;
-#endif
     return 100;
 }
 

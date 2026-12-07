@@ -1,5 +1,9 @@
 #pragma once
-// Strumieniowe rozpoznawanie mowy: obudowa C API biblioteki sherpa-onnx.
+// Rozpoznawanie mowy: obudowa C API biblioteki sherpa-onnx. Model strumieniowy
+// (Recognizer) daje tekst na żywo i koniec zdania; drugie przejście (Refiner)
+// rozpoznaje zakończone zdanie jeszcze raz, w całości, dokładniejszym modelem
+// nie-strumieniowym Parakeet (mniej błędów, interpunkcja, wielkie litery).
+// load_models wczytuje oba dla wersji konsolowej i okienkowej.
 //
 // Zagadnienia C++: RAII dla uchwytów z C (unique_ptr z deleterem podanym
 // jako parametr szablonu `auto`), metaprogramowanie i cechy typów
@@ -164,5 +168,54 @@ private:
     std::size_t last_count_ = 0;   // liczba tokenów przy poprzednim sprawdzeniu
     Timecode last_change_;         // kiedy przybył ostatni token
 };
+
+// ── drugie przejście ─────────────────────────────────────────────────────────
+
+/** Katalog modelu drugiego przejścia (obok modelu strumieniowego w models/). */
+inline constexpr std::string_view kRefinerModel = "sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8";
+/** Parakeet podaje czas tokenu 0,03 s po początku słowa (pomiar w pracy dyplomowej). */
+inline constexpr Millis kRefinerOnset{30};
+
+namespace detail {
+inline void destroy_offline(const SherpaOnnxOfflineRecognizer* p) { SherpaOnnxDestroyOfflineRecognizer(p); }
+}  // namespace detail
+
+class Refiner {
+public:
+    static std::expected<Refiner, std::string> create(const ModelFiles& files, int threads);
+
+    /**
+     * Słowa z jednego fragmentu dźwięku (float, 16 kHz) z interpunkcją i
+     * wielkimi literami; czas słowa = offset + czas tokenu.
+     */
+    [[nodiscard]] std::vector<Word> decode(std::span<const float> samples, Millis offset) const;
+
+private:
+    using Handle = CHandle<const SherpaOnnxOfflineRecognizer, &detail::destroy_offline>;
+    explicit Refiner(Handle h) : rec_{std::move(h)} {}
+    Handle rec_;
+};
+
+// ── oba modele ───────────────────────────────────────────────────────────────
+
+struct ModelOptions {
+    std::filesystem::path model_dir;                   // model strumieniowy
+    std::optional<std::filesystem::path> refine_dir;   // brak = models/<kRefinerModel> obok niego
+    bool refine = true;                                // drugie przejście, jeśli jest model
+    int threads = 2;
+    float pause = 0.6f;
+    std::optional<Millis> onset;                       // brak = zmierzone dla modelu
+};
+
+/** Wczytane modele: strumieniowy i (jeśli jest) drugie przejście. */
+struct Models {
+    Recognizer first;
+    std::optional<Refiner> second;
+    std::string first_name, second_name;
+    Millis onset{0};
+    std::string note;  // dlaczego bez drugiego przejścia (brak modelu); pusty = wszystko jest
+};
+
+[[nodiscard]] std::expected<Models, std::string> load_models(const ModelOptions& options);
 
 }  // namespace livesubs

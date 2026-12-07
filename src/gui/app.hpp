@@ -19,7 +19,6 @@
 #include "audio.hpp"
 #include "captions.hpp"
 #include "engine.hpp"
-#include "refiner.hpp"
 
 struct ImFont;
 
