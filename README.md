@@ -24,11 +24,14 @@ Windows 10/11 x64, nic nie trzeba instalować.
 Potrzebne: Visual Studio 2022+ albo Build Tools z „Programowaniem aplikacji
 klasycznych w C++” (MSVC, CMake, Ninja i vcpkg są w zestawie), Git, internet.
 
-```bat
+```powershell
 git clone https://github.com/perakhod/projekt_PZ_C.git
 cd projekt_PZ_C
-build.bat
+.\build.bat
 ```
+
+(W PowerShell plik z bieżącego folderu uruchamia się z `.\` na początku; w
+wierszu poleceń cmd wystarczy `build.bat`.)
 
 `build.bat` pobiera biblioteki (CMake, vcpkg), kompiluje, za pierwszym razem
 pobiera modele i uruchamia testy. Programy: `build\release\livesubs-gui.exe` i
