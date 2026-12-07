@@ -284,7 +284,6 @@ void App::load_settings() {
     };
     flag("overlay", overlay_);
     flag("refine", refine_);
-    flag("gpu", gpu_);
     flag("realtime", realtime_);
     if (const auto it = kv.find("file"); it != kv.end()) file_path_ = it->second;
     if (const auto it = kv.find("model"); it != kv.end() && std::filesystem::exists(std::filesystem::path{it->second} / "tokens.txt")) {
@@ -299,7 +298,7 @@ void App::save_settings() const {
     std::filesystem::create_directories(path.parent_path(), ec);
     std::ofstream out{path};
     out << "source=" << source_ << "\npause=" << pause_ << "\nthreads=" << threads_ << "\nfont_px=" << font_px_
-        << "\nlines=" << lines_ << "\noverlay=" << overlay_ << "\nrefine=" << refine_ << "\ngpu=" << gpu_
+        << "\nlines=" << lines_ << "\noverlay=" << overlay_ << "\nrefine=" << refine_
         << "\nrealtime=" << realtime_ << "\nfile=" << file_path_ << "\nmodel=" << model_dir_ << '\n';
 }
 
@@ -459,9 +458,6 @@ void App::settings_panel() {
         ImGui::TextColored(kMuted, "Tylko szybki model: mniej pracy procesora, ale więcej pomyłek i bez interpunkcji.");
     }
     ImGui::PopTextWrapPos();
-    if (gpu_available_ && quality == 0) {
-        toggle_row("gpu", "Licz na karcie graficznej", "procesor zostaje wolny dla filmu", &gpu_);
-    }
     ImGui::Dummy(ImVec2{0, gap});
 
     advanced_settings();
@@ -728,7 +724,6 @@ void App::start() {
     cfg.pause = pause_;
     cfg.overlay = overlay_;
     cfg.refine = refine_ && refine_available_;
-    cfg.gpu = gpu_ && gpu_available_;
     cfg.overlay_options = {font_px_, lines_, std::chrono::milliseconds{4000}};
     notice_.clear();
     save_settings();
@@ -794,7 +789,7 @@ void App::help_window() {
         bullet("Brak tekstu przy „dźwięku komputera”: w ustawieniach zaawansowanych wybierz urządzenie, na którym "
                "naprawdę gra dźwięk (przycisk Odśwież po podłączeniu słuchawek).");
         bullet("„nie ma katalogu modelu”: pobierz modele (README, „Budowanie”) albo wskaż katalog przyciskiem „Inny…”.");
-        bullet("Napisy się spóźniają: włącz „Licz na karcie graficznej” albo wybierz „Najszybciej”.");
+        bullet("Napisy się spóźniają: wybierz „Najszybciej” albo zwiększ liczbę wątków (ustawienia zaawansowane).");
         section("Ograniczenia");
         ImGui::TextUnformatted("Tylko język angielski. Napisy pojawiają się ok. 0,5–1 s po wypowiedzeniu słów "
                                "(model musi usłyszeć kawałek dalej).");
@@ -825,7 +820,6 @@ void App::about_window() {
                 {"sherpa-onnx 2.0.3 + ONNX Runtime", "Apache-2.0 / MIT"},
                 {"model NVIDIA FastConformer streaming", "CC BY 4.0"},
                 {"model Parakeet Ultra (Moondream, na bazie NVIDIA Parakeet v3)", "CC BY 4.0"},
-                {"model NVIDIA Parakeet TDT 0.6B v2 fp16 (karta graficzna)", "CC BY 4.0"},
                 {"miniaudio 0.11.26", "public domain / MIT-0"},
                 {"Dear ImGui 1.92.9b", "MIT"},
                 {"Boost.Program_options, Boost.Lockfree", "BSL-1.0"},

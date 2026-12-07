@@ -82,8 +82,6 @@ struct RecognizerOptions {
      * default_onset). Odejmowane od czasu słów, żeby napisy nie spóźniały się.
      */
     Millis onset{0};
-    /** Gdzie liczyć: "cpu" albo "directml" (karta graficzna w Windows, wymaga sherpa-onnx z DirectML). */
-    std::string provider = "cpu";
 };
 
 /** Nazwa katalogu domyślnego modelu (FastConformer 480 ms, int8). */

@@ -1,6 +1,6 @@
 @echo off
-rem Gotowe paczki do pobrania (np. GitHub Releases): dist\LiveSubs-<wersja>-win-x64.zip
-rem oraz dist\LiveSubs-<wersja>-win-x64-gpu.zip, jesli jest wersja z karta graficzna (build_gpu.bat).
+rem Gotowa paczka do pobrania (np. GitHub Releases): dist\LiveSubs-<wersja>-win-x64.zip
+rem (package.bat modele: takze dist\LiveSubs-models.zip z modelami).
 setlocal
 cd /d "%~dp0"
 set "PATH=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer;%PATH%"
@@ -14,11 +14,8 @@ rem bez koncowego \ (inaczej zjada cudzyslow w wierszu polecen)
 set "REDIST=%VCToolsRedistDir%"
 if "%REDIST:~-1%"=="\" set "REDIST=%REDIST:~0,-1%"
 cmake -DVARIANT=release "-DREDIST=%REDIST%" -P cmake\package.cmake || exit /b 1
-if exist build\gpu\livesubs-gui.exe cmake -DVARIANT=gpu "-DREDIST=%REDIST%" -P cmake\package.cmake || exit /b 1
 rem modele (osobny zip, raz na wersje modeli): package.bat modele
 if /i not "%~1"=="modele" goto :done
 cmake -DVARIANT=models -P cmake\package.cmake || exit /b 1
-if not exist models\sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16\tokens.txt goto :done
-cmake -DVARIANT=models-gpu -P cmake\package.cmake || exit /b 1
 :done
 endlocal

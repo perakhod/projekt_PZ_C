@@ -11,7 +11,6 @@
 //   Earnings-22 29,4 -> 10,1 %, People's Speech 34,0 -> 18,1 %.
 
 #include <expected>
-#include <filesystem>
 #include <span>
 #include <string>
 #include <string_view>
@@ -26,19 +25,8 @@ namespace livesubs {
 
 /** Katalog modelu drugiego przejścia (obok modelu strumieniowego w models/). */
 inline constexpr std::string_view kRefinerModel = "sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8";
-/** Ten sam model w fp16: na karcie graficznej (DirectML) szybszy niż int8. */
-inline constexpr std::string_view kRefinerModelGpu = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16";
 /** Parakeet podaje czas tokenu 0,03 s po początku słowa (pomiar w pracy dyplomowej). */
 inline constexpr Millis kRefinerOnset{30};
-
-/**
- * Czy obok programu jest sherpa-onnx z DirectML (karta graficzna w Windows):
- * plik DirectML.dll obok pliku wykonywalnego.
- */
-[[nodiscard]] bool directml_available();
-
-/** Katalog modelu drugiego przejścia w `models`: dla karty graficznej wersja fp16, jeśli jest. */
-[[nodiscard]] std::filesystem::path refiner_dir(const std::filesystem::path& models, bool gpu);
 
 namespace detail {
 inline void destroy_offline(const SherpaOnnxOfflineRecognizer* p) { SherpaOnnxDestroyOfflineRecognizer(p); }
@@ -46,9 +34,7 @@ inline void destroy_offline(const SherpaOnnxOfflineRecognizer* p) { SherpaOnnxDe
 
 class Refiner {
 public:
-    /** `provider`: "cpu" albo "directml" (karta graficzna). */
-    static std::expected<Refiner, std::string> create(const ModelFiles& files, int threads,
-                                                      const std::string& provider = "cpu");
+    static std::expected<Refiner, std::string> create(const ModelFiles& files, int threads);
 
     /**
      * Słowa z jednego fragmentu dźwięku (float, 16 kHz) z interpunkcją i

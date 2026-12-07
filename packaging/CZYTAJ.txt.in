@@ -10,7 +10,7 @@ Pierwsze uruchomienie
 ---------------------
 1. Rozpakuj cały folder (np. na Pulpit).
 2. Uruchom  pobierz_modele.bat  (raz; pobiera modele rozpoznawania mowy
-   do folderu models\, ok. 700 MB@GPU_SIZE@).
+   do folderu models\, ok. 700 MB).
 3. Uruchom  livesubs-gui.exe , wybierz, skąd jest dźwięk, i naciśnij
    „Rozpocznij”. Pomoc w programie: F1.
 
@@ -19,7 +19,7 @@ Wersja konsolowa
   livesubs.exe -h                     wszystkie opcje
   livesubs.exe --overlay              napisy nad filmem (dźwięk komputera)
   livesubs.exe -i nagranie.mp3 -o napisy.srt
-@GPU_NOTE@
+
 Kod źródłowy, opis i wyniki pomiarów: https://github.com/perakhod/projekt_PZ_C
 
 Licencje: folder licencje\. Modele (pobierane osobno): NVIDIA FastConformer

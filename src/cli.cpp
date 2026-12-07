@@ -34,8 +34,6 @@ po::options_description describe_options() {
         ("output,o", po::value<std::string>(), "zapisz napisy do pliku (.srt, .vtt lub .txt)")
         ("format,f", po::value<std::string>(), "format pliku: srt, vtt, txt (domyślnie z rozszerzenia)")
         ("threads,t", po::value<int>()->default_value(2), "wątki procesora dla rozpoznawania (1–16)")
-        ("gpu,G", "licz na karcie graficznej (DirectML: AMD, NVIDIA, Intel); wymaga sherpa-onnx "
-                  "zbudowanego z DirectML (zob. README), inaczej liczy procesor")
         ("pause,p", po::value<double>()->default_value(0.6, "0.6"), "cisza w sekundach kończąca zdanie (0,2–5)")
         ("onset", po::value<int>(), "o ile ms przesunąć słowa wcześniej (domyślnie wartość zmierzona dla modelu)")
         ("max-chars", po::value<int>()->default_value(42), "najwięcej znaków w wierszu napisu (20–80)")
@@ -155,7 +153,6 @@ std::expected<Command, std::string> parse_command_line(std::span<const std::stri
     o.overlay_lines = *lines;
     o.overlay = vm.count("overlay") > 0;
     o.fast = vm.count("fast") > 0;
-    o.gpu = vm.count("gpu") > 0;
     o.refine = vm.count("no-refine") == 0;
     if (vm.count("refine-model") > 0) o.refine_model = vm["refine-model"].as<std::string>();
     if (o.fast && o.model_dir) return std::unexpected(std::string{"--fast wybiera model sam; nie łącz z --model"});

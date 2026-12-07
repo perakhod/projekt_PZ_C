@@ -80,8 +80,6 @@ CONFIGS = {
            "FastConformer + Parakeet TDT 0.6B v2 (int8)"),
     "ultra": ("release", [],
               "FastConformer + Parakeet Ultra (int8), domyślnie"),
-    "gpu": ("gpu", ["--gpu"],
-            "FastConformer + Parakeet v2 fp16 na karcie graficznej"),
 }
 
 
@@ -180,7 +178,7 @@ def snapshot(variant: str) -> Path:
     if not (dst / "livesubs.exe").exists():
         src = ROOT / "build" / variant
         if not (src / "livesubs.exe").exists():
-            raise SystemExit(f"brak {src / 'livesubs.exe'}: zbuduj projekt (build.bat / build_gpu.bat)")
+            raise SystemExit(f"brak {src / 'livesubs.exe'}: zbuduj projekt (build.bat)")
         dst.mkdir(parents=True, exist_ok=True)
         for f in list(src.glob("*.exe")) + list(src.glob("*.dll")):
             shutil.copy2(f, dst / f.name)
@@ -236,7 +234,7 @@ def pct(x: float) -> str:
 
 
 SHORT = {"fc480": "FastConformer 480 ms", "fc80": "FastConformer 80 ms", "zipformer": "Zipformer",
-         "v2": "+ Parakeet v2", "ultra": "+ Parakeet Ultra\n(domyślnie)", "gpu": "+ Parakeet v2 fp16\n(karta graficzna)"}
+         "v2": "+ Parakeet v2", "ultra": "+ Parakeet Ultra\n(domyślnie)"}
 
 
 def chart(configs: list[str], rows: dict, speed: dict) -> bool:
@@ -254,7 +252,7 @@ def chart(configs: list[str], rows: dict, speed: dict) -> bool:
             continue
         rs = [rows[(c, s)] for s in SETS]
         rtf = speed[c]["rtf"] if c in speed else sum(r["work_s"] for r in rs) / sum(r["audio_s"] for r in rs)
-        two = c in ("v2", "ultra", "gpu")
+        two = c in ("v2", "ultra")
         ax.scatter(1 / rtf, 100 * sum(ws) / len(ws), s=110, color="#3b6fd6" if two else "#e0883a",
                    edgecolor="black", linewidth=0.6, zorder=3)
         offset = {"v2": (10, 6), "ultra": (10, -16), "zipformer": (-10, -16)}.get(c, (10, 4))

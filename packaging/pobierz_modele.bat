@@ -1,6 +1,6 @@
 @echo off
 rem LiveSubs: pobiera modele rozpoznawania mowy do folderu models\ obok programu.
-rem Raz, ok. 700 MB (wersja z karta graficzna: dodatkowo ok. 1,1 GB).
+rem Raz, ok. 700 MB.
 rem Wymaga Windows 10 1803+ (curl.exe i tar.exe sa w systemie).
 setlocal
 cd /d "%~dp0"
@@ -13,10 +13,6 @@ if "%NEED%"=="1" (
 ) else (
   echo Modele juz sa.
 )
-if not exist DirectML.dll goto :ready
-if exist "models\sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16\tokens.txt" goto :ready
-call :get LiveSubs-models-gpu.zip || goto :error
-
 :ready
 echo.
 echo Gotowe. Uruchom livesubs-gui.exe

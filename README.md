@@ -7,8 +7,7 @@ Program w C++23 w dwóch wersjach: **okienkowej** (`livesubs-gui.exe`) i
 internetu**, w dwóch przejściach: strumieniowy model
 NVIDIA FastConformer pokazuje słowa na bieżąco, a dokładniejszy model Parakeet
 Ultra co ok. 1 s rozpoznaje zdanie jeszcze raz i poprawia tekst na ekranie.
-Oba modele uruchamia biblioteka [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx),
-drugi może liczyć karta graficzna (DirectML).
+Oba modele uruchamia biblioteka [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
 Napisy można zapisać do pliku SRT, WebVTT albo tekstowego.
 
 ```
@@ -32,8 +31,8 @@ pomiarów wykonanych w tej pracy.
 ## Gotowy program (bez kompilacji)
 
 W zakładce **Releases** repozytorium jest paczka
-`LiveSubs-0.2.0-win-x64.zip` (ok. 10 MB; wersja z kartą graficzną:
-`…-win-x64-gpu.zip`). Nie wymaga Visual Studio ani instalacji:
+`LiveSubs-0.2.0-win-x64.zip` (ok. 10 MB) i `LiveSubs-models.zip` (modele,
+ok. 560 MB). Nie wymaga Visual Studio ani instalacji:
 
 1. rozpakuj folder;
 2. uruchom `pobierz_modele.bat` (raz; modele ok. 700 MB do `models\`);
@@ -54,8 +53,7 @@ od razu rozpoznany). Po lewej trzy proste kroki zamiast listy ustawień:
    rozmowa), mikrofon, plik audio (z przełącznikiem „w tempie odtwarzania”);
 2. **Gdzie pokazać napisy?** – przełącznik „Nad filmem, na całym ekranie”;
 3. **Dokładnie czy szybko?** – „Najdokładniej” (drugie przejście, Parakeet)
-   albo „Najszybciej”; w wersji z kartą graficzną przełącznik „Licz na karcie
-   graficznej”.
+   albo „Najszybciej”.
 
 Szczegóły (urządzenie, model strumieniowy, pauza, wątki, wielkość napisów)
 są schowane w **Ustawieniach zaawansowanych**. Duży przycisk
@@ -85,9 +83,6 @@ zapisuje klatkę i kończy, bez zajmowania ekranu.
   zdanie w trakcie co ok. 1 s i całe zdanie po pauzie – prawie o połowę mniej
   błędów, interpunkcja i wielkie litery (zob. „Dokładność: drugie
   przejście”); `--no-refine` wyłącza;
-* **karta graficzna** (`--gpu`, wersja z `build_gpu.bat`): drugie przejście
-  na GPU przez DirectML (AMD, NVIDIA, Intel) – 2× szybciej, mniej pracy
-  procesora podczas filmu;
 * **trzy źródła dźwięku**: to, co gra komputer (Windows WASAPI loopback,
   domyślnie), mikrofon, plik WAV / MP3 / FLAC (najszybciej, jak się da, albo w
   tempie rzeczywistym, `--realtime`);
@@ -125,8 +120,6 @@ zapisuje klatkę i kończy, bez zajmowania ekranu.
 | **Catch2** (testy) | 3.8.1 | BSL-1.0 | pobierane przez CMake (`tests/CMakeLists.txt`) |
 | model NVIDIA FastConformer streaming, 480 ms, int8 | | CC BY 4.0 | `cmake -P cmake/download_model.cmake` (~100 MB) |
 | model Parakeet Ultra, int8 (drugie przejście; Moondream, dotrenowany NVIDIA Parakeet TDT 0.6B v3) | | CC BY 4.0 | `cmake -DMODEL=parakeet -P cmake/download_model.cmake` (~490 MB) |
-| (karta graficzna) model NVIDIA Parakeet TDT 0.6B v2, fp16 | | CC BY 4.0 | `cmake -DMODEL=parakeet-gpu -P cmake/download_model.cmake` (~1,1 GB; robi to `build_gpu.bat`) |
-| (karta graficzna) sherpa-onnx z DirectML, ONNX Runtime DirectML 1.14.1, DirectML 1.15 | 2.0.3 | Apache-2.0 / MIT / licencja Microsoft DirectML | budowane ze źródeł przez `build_gpu.bat` |
 | (opcjonalnie) model strumieniowy 80 ms – szybszy | | CC BY 4.0 | `cmake -DMODEL=fast -P cmake/download_model.cmake` |
 
 Pobrane archiwa są sprawdzane sumą SHA-256. Model można zamienić na k2
@@ -159,18 +152,6 @@ cmake -DMODEL=parakeet -P cmake/download_model.cmake
 Programy: `build\release\livesubs-gui.exe` (okno) i `build\release\livesubs.exe`
 (konsola); biblioteki DLL sherpa-onnx są kopiowane obok.
 
-### Karta graficzna
-
-```bat
-build_gpu.bat
-```
-
-Gotowe wydania sherpa-onnx dla Windows liczą tylko na procesorze, więc
-`build_gpu.bat` raz buduje sherpa-onnx 2.0.3 ze źródeł z DirectML (ok. 10
-min, do `build\sherpa-onnx-dml`), potem LiveSubs w `build\gpu` i pobiera
-model fp16. Wtedy `build\gpu\livesubs.exe --gpu` albo w oknie „Karta
-graficzna (DirectML)”. Bez tej wersji `--gpu` tylko ostrzega i liczy procesor.
-
 W PowerShell program z bieżącego katalogu uruchamia się z `.\` na początku:
 `.\build\release\livesubs.exe -h`.
 
@@ -180,14 +161,12 @@ W PowerShell program z bieżącego katalogu uruchamia się z `.\` na początku:
 package.bat
 ```
 
-tworzy `dist\LiveSubs-<wersja>-win-x64.zip` (oraz `…-gpu.zip`, jeśli jest
-`build\gpu`) przez `cmake/package.cmake`: programy, biblioteki DLL ustalone
+tworzy `dist\LiveSubs-<wersja>-win-x64.zip` przez `cmake/package.cmake`: programy, biblioteki DLL ustalone
 przez `file(GET_RUNTIME_DEPENDENCIES)` (tylko te, których programy naprawdę
 używają), biblioteka uruchomieniowa Visual C++ z Visual Studio, skrypt
 `packaging/pobierz_modele.bat`, `CZYTAJ.txt` i licencje z
-`packaging/licenses/`. `package.bat modele` pakuje też modele:
-`LiveSubs-models.zip` (FastConformer + Parakeet Ultra) i
-`LiveSubs-models-gpu.zip` (Parakeet v2 fp16). Modele są w osobnym zip, bo
+`packaging/licenses/`. `package.bat modele` pakuje też modele do
+`LiveSubs-models.zip` (FastConformer + Parakeet Ultra). Modele są w osobnym zip, bo
 wydania sherpa-onnx mają tylko `.tar.bz2`, a `tar` wbudowany w Windows nie
 rozpakowuje bzip2 (sprawdzone: bsdtar 3.8.4 bez bz2lib); zip rozpakowuje.
 `pobierz_modele.bat` pobiera je z `releases/latest` tego repozytorium
@@ -212,16 +191,15 @@ livesubs [opcje]
 | `livesubs -L` | lista urządzeń; numer wybiera się `--device N` |
 | `livesubs --fast` | szybszy model (80 ms): słowa ok. 0,25 s wcześniej |
 | `livesubs --no-refine` | bez drugiego przejścia: ok. 4× mniej pracy procesora, ale dwa razy więcej błędów |
-| `livesubs --gpu` | drugie przejście na karcie graficznej (wersja z `build_gpu.bat`) |
 | `livesubs --stop-after 60` | zakończ po minucie (zamiast Ctrl+C) |
 | `livesubs -h` | pełna lista opcji |
 
 Wszystkie opcje: `livesubs --help`. Model jest szukany w zmiennej
 `LIVESUBS_MODEL`, w `models/` w bieżącym katalogu i obok programu; inny
 katalog: `--model KATALOG`. Model drugiego przejścia jest szukany obok
-(`models/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8`, z `--gpu`
-`…-v2-fp16`), inny: `--refine-model KATALOG`; gdy go nie ma, program działa w
-jednym przejściu i o tym ostrzega.
+(`models/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8`), inny:
+`--refine-model KATALOG`; gdy go nie ma, program działa w jednym przejściu i
+o tym ostrzega.
 
 Kody wyjścia: 0 sukces, 2 model, 3 plik napisów, 4 źródło dźwięku, 5 okno
 napisów, 64 błędne opcje, 70 nieoczekiwany wyjątek.
@@ -260,7 +238,6 @@ programu tą samą drogą co z filmu. Skrypt: `eval/asr_benchmark.py`
 | k2 Zipformer, jedno przejście | 30,0 % | 45,6 % | 51,3 % | 27× |
 | FastConformer + Parakeet TDT 0.6B v2 | 11,4 % | 15,2 % | 13,2 % | 7× |
 | **FastConformer + Parakeet Ultra (domyślnie)** | **10,6 %** | **13,0 %** | **12,2 %** | 7× |
-| FastConformer + Parakeet v2 fp16, karta graficzna (`--gpu`) | 11,2 % | 13,9 % | 13,4 % | 16× |
 
 ![Dokładność i szybkość konfiguracji](eval/results/wer_szybkosc.png)
 
@@ -272,8 +249,12 @@ Wnioski (z nich wynikają ustawienia domyślne):
   jest zapas.
 * **Parakeet Ultra zamiast v2**: lepszy średnio (10,6 vs 11,4 %) i na 5 z 6
   zbiorów; v2 wygrywa tylko na LibriSpeech other (3,9 vs 4,8 %).
-* **Karta graficzna**: v2 fp16 przez DirectML jest 2,3× szybszy niż Ultra na
-  procesorze (16× vs 7×) przy prawie tej samej dokładności (11,2 %).
+* **Karta graficzna (sprawdzona, usunięta)**: Parakeet v2 fp16 przez DirectML
+  na Radeonie RX 7900 GRE liczył 2,3× szybciej niż Ultra na procesorze (16× vs
+  7× czasu rzeczywistego) przy prawie tej samej dokładności (średnio 11,2 %).
+  Na żywo różnicy nie widać (tempo napisów wyznacza mowa i szybki model,
+  który i tak liczy procesor), a wymagało to własnej kompilacji sherpa-onnx z
+  DirectML i osobnego modelu 1,1 GB – program ma jedną wersję, na procesor.
 * **Model strumieniowy**: wersja 80 ms myli się trochę rzadziej i pokazuje
   słowa ok. 0,24 s wcześniej, ale liczy 2,6× dłużej; Zipformer jest
   najszybszy i dobry na czytanym tekście (LibriSpeech clean 4,4 %), ale na
@@ -282,7 +263,7 @@ Wnioski (z nich wynikają ustawienia domyślne):
   przejście.
 
 Szybkość: osobny przebieg na AMI, gdy komputer nic innego nie liczył (Ryzen 5
-7600X, 2 wątki; Radeon RX 7900 GRE). WER po normalizacji Whisper (jak w Open
+7600X, 2 wątki). WER po normalizacji Whisper (jak w Open
 ASR Leaderboard). Na zbiorach niczego nie strojono.
 
 ## Dokładność: drugie przejście
@@ -316,31 +297,26 @@ nagraniach, bez zmiany ustawień):
 | Parakeet TDT 0.6B v2, int8, z przerwą przed zdaniem | 15,2 % | 4,5 % | 153 |
 | NVIDIA Parakeet Unified 0.6B (nie-strumieniowy), int8 | 15,6 % | 6,3 % | 196 |
 | **Parakeet Ultra, int8** (domyślny) | **13,0 %** | **4,1 %** | 128 |
-| Parakeet TDT 0.6B v2, fp16, karta graficzna (`--gpu`) | 13,8 % | 4,4 % | 143 |
 
-Szybkość i obciążenie (Ryzen 5 7600X, Radeon RX 7900 GRE):
+Szybkość i obciążenie (Ryzen 5 7600X):
 
 | | Plik: czas pracy (AMI 18 min) | Na żywo: procesor (% jednego rdzenia) | Na żywo: największe opóźnienie |
 |---|---|---|---|
 | jedno przejście | 46 s | 16 % | 0,0 s |
 | Parakeet Ultra na procesorze | 140 s | 71 % | 0,5 s |
-| Parakeet v2 fp16 na karcie (`--gpu`) | 73 s | 40 % | 0,1 s |
 
 Sprawdzone i odrzucone:
 
 * **strumieniowy NVIDIA Parakeet Unified 0.6B** (560 ms) zamiast FastConformer
   w pierwszym przejściu: tekst prawie bez błędów, ale sherpa-onnx dla każdego
   kroku 0,56 s liczy od nowa ok. 6,7 s kontekstu – 2× wolniej niż czas
-  rzeczywisty na procesorze, 1,5× na karcie; na żywo się nie nadaje;
-* **int8 na karcie graficznej**: DirectML nie przyspiesza modeli int8 (czas
-  jak na procesorze), dlatego na kartę osobny model fp16;
-* **nowszy ONNX Runtime (1.22) z DirectML**: bez zysku (13,3 zamiast 12,7 s);
-  karta przyspiesza głównie enkoder, a dekoder transducera to setki małych
-  wywołań, w których DirectML traci na narzucie; podobnie więcej wątków
-  procesora (4 zamiast 2: tylko 18 % szybciej, 6: wolniej).
-
-Strumieniowy FastConformer zostaje zawsze na procesorze: jest mały (RTF
-0,04), a na DirectML nie wydaje żadnych słów.
+  rzeczywisty na procesorze, 1,5× na karcie graficznej; na żywo się nie
+  nadaje;
+* **karta graficzna (DirectML)**: zob. „Eksperymenty”; modele int8 DirectML
+  w ogóle nie przyspiesza, a dekoder transducera to setki małych wywołań, w
+  których karta traci na narzucie – zysk tylko 2,3× i tylko dla drugiego
+  przejścia;
+* **więcej wątków procesora**: 4 zamiast 2 tylko 18 % szybciej, 6 wolniej.
 
 ## Architektura
 
@@ -367,7 +343,7 @@ Strumieniowy FastConformer zostaje zawsze na procesorze: jest mały (RTF
 | `src/audio.*`, `src/miniaudio_impl.cpp` | źródła dźwięku (loopback, mikrofon, plik), lista urządzeń |
 | `src/sample_queue.hpp` | kolejka próbek między wątkami (Boost.Lockfree) |
 | `src/recognizer.*` | obudowa C API sherpa-onnx (RAII), wypowiedzi i ich czas |
-| `src/refiner.*` | drugie przejście: model nie-strumieniowy Parakeet (offline C API sherpa-onnx), procesor albo DirectML |
+| `src/refiner.*` | drugie przejście: model nie-strumieniowy Parakeet (offline C API sherpa-onnx) |
 | `src/two_pass.hpp` | `TwoPass<First, Second>`: historia dźwięku, wybór słów zdania, zastępowanie zdań, poprawianie zdania w trakcie |
 | `src/subtitles.*` | słowa → bloki napisów, formaty SRT / WebVTT / tekst, zapis |
 | `src/timecode.*` | czas napisów (std::chrono), literał `"…"_tc` |
@@ -444,8 +420,6 @@ build\release\tests\livesubs_tests.exe "[subtitles]"    rem tylko jedna grupa
   tylko w tekście drugiego przejścia (najnowsze słowa i tryb `--no-refine`:
   wielkie litery prostą regułą, bez interpunkcji);
 * tekst zdania w trakcie może się jeszcze zmienić przy kolejnej poprawce;
-* karta graficzna tylko w Windows (DirectML) i tylko w wersji zbudowanej
-  przez `build_gpu.bat`;
 * przechwytywanie dźwięku komputera i napisy na ekranie tylko w Windows;
 * zdanie kończy się po 0,6 s ciszy; mowa bez pauz jest dzielona co 20 s;
 * opóźnienie napisów na żywo ok. 0,5–1 s (model słucha 480 ms do przodu).
@@ -467,6 +441,5 @@ Boost: Boost Software License 1.0; Catch2: Boost Software License 1.0; model
 NVIDIA FastConformer i NVIDIA Parakeet TDT 0.6B v2: CC BY 4.0 (NVIDIA,
 konwersja ONNX: k2-fsa/sherpa-onnx); Parakeet Ultra: CC BY 4.0 (Moondream,
 na bazie NVIDIA Parakeet TDT 0.6B v3; konwersja ONNX: k2-fsa/sherpa-onnx);
-DirectML (wersja z kartą graficzną): licencja Microsoft;
 model k2 Zipformer: Apache-2.0. Modele nie są częścią repozytorium, pobiera je
 skrypt `cmake/download_model.cmake`.

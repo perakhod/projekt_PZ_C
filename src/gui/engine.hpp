@@ -28,7 +28,6 @@ struct EngineConfig {
     float pause = 0.6f;
     bool overlay = false;
     bool refine = true;   // drugie przejście (Parakeet), jeśli jest model
-    bool gpu = false;     // drugie przejście na karcie graficznej (DirectML)
     Overlay::Options overlay_options;
 };
 

@@ -132,7 +132,7 @@ std::expected<Recognizer, std::string> Recognizer::create(const RecognizerOption
     cfg.model_config.transducer.joiner = joiner.c_str();
     cfg.model_config.tokens = tokens.c_str();
     cfg.model_config.num_threads = options.threads;
-    cfg.model_config.provider = options.provider.c_str();
+    cfg.model_config.provider = "cpu";
     cfg.decoding_method = "greedy_search";
     cfg.max_active_paths = 4;
     cfg.enable_endpoint = 1;
