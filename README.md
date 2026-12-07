@@ -121,26 +121,33 @@ też krótkie „yeah”, „okay”) jest rozpoznane jeszcze raz.
 
 ## Zagadnienia zaawansowanego C++
 
-| Zagadnienie | Gdzie i po co |
-|---|---|
-| **Koncepty** | `SampleSource` (`audio.hpp`), `SpeechRecognizer`, `EventSink`, `ProgressSink` (`pipeline.hpp`), `WordDecoder` i szablon `TwoPass<SpeechRecognizer, WordDecoder>` (`two_pass.hpp`), `SubtitleFormat` (`subtitles.hpp`) – jedna pętla dla każdego źródła, rozpoznawania i odbiorcy; w testach atrapy |
-| **std::expected** | błędy bez wyjątków: `parse_command_line`, `LiveSource/FileSource::open`, `load_models`, `Timecode::parse`, `SubtitleFile::open` |
-| **std::variant + std::visit** | źródło (`InputSpec`), zdarzenie (`RecognitionEvent`), format pliku (`AnyFormat`); pomocnik `overloaded` |
-| **std::chrono** | `Timecode` (`hh_mm_ss`, `round`), plik w tempie rzeczywistym (`sleep_until`), animacje napisów |
-| Szablony wariadyczne, wyrażenia złożenia | `run(…, Sinks&...)` i `(sinks.handle(e), ...)` – tekst do wszystkich odbiorców naraz; `log` |
-| Lambdy generyczne, `if constexpr` | `with_source` / `with_passes` (`session.hpp`): jeden kod dla pliku i urządzenia, jednego i dwóch przejść |
-| Doskonałe przekazywanie | `make_handle`, `with_passes`, `log::info/…` |
-| Cechy typów | `make_handle` / `CHandle<T, auto Destroy>` (`recognizer.hpp`): RAII dla uchwytów z C, typ wyprowadzony z funkcji tworzącej |
-| Literał `consteval` | `"00:01:02,500"_tc` (`timecode.hpp`) – zły format to błąd kompilacji |
-| Zakresy i widoki | `text::split_words` (`split`, `transform`, `filter`, `to`), `ranges::mismatch` w napisach |
-| `operator<=>` | `Timecode`, `Word`, `Cue` |
-| Wątki | `std::jthread` + `std::stop_token` (przycisk „Zatrzymaj”, okno napisów) |
+| Zagadnienie | Co robi w programie i po co | Gdzie |
+|---|---|---|
+| **Koncepty** | Główna pętla programu działa z dowolnym źródłem dźwięku (plik, mikrofon, dźwięk komputera), z jednym albo dwoma przejściami rozpoznawania i z dowolnym odbiorcą tekstu (konsola, okno, napisy nad filmem, plik). Koncepty opisują, co każdy z nich musi umieć, a kompilator to sprawdza. Dzięki temu w testach zamiast prawdziwego modelu działa prosta atrapa. | `pipeline.hpp`, `audio.hpp`, `two_pass.hpp`, `subtitles.hpp` |
+| **std::expected** | Gdy coś się nie uda (brak pliku, modelu, urządzenia, zła opcja), funkcja zwraca zrozumiały komunikat zamiast rzucać wyjątek; program pokazuje go użytkownikowi. | `cli.hpp`, `audio.hpp`, `recognizer.hpp` |
+| **std::variant** | Wartość, która jest jedną z kilku rzeczy: źródło to dźwięk komputera, mikrofon *albo* plik; zdarzenie to zdanie w trakcie *albo* zakończone; format to SRT, VTT *albo* tekst. `std::visit` obsługuje każdą możliwość, a kompilator pilnuje, żeby żadnej nie pominąć. | `audio.hpp`, `recognizer.hpp`, `subtitles.hpp` |
+| **std::chrono** | Czas napisów `00:01:02,500`, odtwarzanie pliku w tempie mowy, animacje napisów nad filmem. Jednostki (ms, s) pilnuje kompilator, więc nie da się ich pomylić. | `timecode.*`, `audio.cpp`, `overlay_win32.cpp` |
+| **Szablony wariadyczne i wyrażenia złożenia** | Jedna funkcja przyjmuje dowolną liczbę odbiorców i wysyła tekst wszystkim naraz – np. na ekran i do pliku jednocześnie. Tak samo `log::info(…)` skleja komunikat z dowolnych części. | `pipeline.hpp`, `log.hpp` |
+| **Lambdy generyczne i `if constexpr`** | Ten sam kod obsługuje plik i urządzenie, jedno i dwa przejścia; różnice (pasek postępu tylko dla pliku, ostrzeżenie o zgubionym dźwięku tylko dla urządzenia) wybiera kompilator. | `session.hpp`, `main.cpp`, `gui/engine.cpp` |
+| **Doskonałe przekazywanie** | Argumenty przechodzą przez funkcje pomocnicze bez zbędnych kopii. | `recognizer.hpp`, `session.hpp`, `log.hpp` |
+| **Cechy typów (RAII dla biblioteki w C)** | sherpa-onnx ma interfejs w C: każdą rzecz trzeba ręcznie zwolnić. `make_handle` sam rozpoznaje typ z funkcji tworzącej i pakuje go w `unique_ptr`, który zwalnia zasób automatycznie – bez wycieków. | `recognizer.hpp` |
+| **Literał `consteval`** | Czas można zapisać w kodzie jako `"00:01:02,500"_tc`; błędny zapis to błąd kompilacji, a nie programu. | `timecode.hpp` |
+| **Zakresy (ranges)** | Tekst z modelu dzielony na słowa jednym łańcuchem operacji; napisy nad filmem porównują stary i nowy tekst, żeby nie przerysowywać słów, które już stoją. | `text.cpp`, `captions.cpp` |
+| **`operator<=>`** | Porównywanie czasu, słów i bloków napisów jedną linijką. | `timecode.hpp`, `subtitles.hpp` |
+| **Wątki** | Rozpoznawanie działa w osobnym wątku, więc okno nie zamarza; przycisk „Zatrzymaj” kończy je bezpiecznie (`std::jthread`, `std::stop_token`). | `gui/engine.cpp`, `overlay_win32.cpp` |
 
 ## Testy
 
-57 przypadków (Catch2) w `tests/`: czas i literał `_tc`, tekst, napisy i
-formaty, opcje, kolejka między wątkami, RAII, układ napisów, pętla programu i
-drugie przejście z atrapami modeli, prawdziwy model na nagraniu.
+21 testów (Catch2) w `tests/`, po kilka na każdą część programu:
+
+* **czas i tekst** – literał `_tc` sprawdzany przy kompilacji, formatowanie czasu, podział na słowa, wielkie litery;
+* **napisy** – słowa z tokenów modelu, długość bloków, zapis SRT / WebVTT / TXT;
+* **opcje** – wartości domyślne, czytelny błąd przy złej opcji;
+* **kolejka dźwięku** – kolejność próbek, dwa wątki naraz;
+* **RAII** – uchwyt z biblioteki C zwolniony dokładnie raz;
+* **napisy nad filmem** – słowa nie przeskakują, pełny wiersz odjeżdża w górę;
+* **pętla programu i drugie przejście** – z atrapami modeli: tekst trafia do wszystkich odbiorców, zatrzymanie domyka zdanie, drugi model poprawia zdanie (także na żywo);
+* **prawdziwy model** na nagraniu z jego archiwum.
 
 ```bat
 ctest --preset windows-release

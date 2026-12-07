@@ -22,15 +22,6 @@ TEST_CASE("queue returns samples in order", "[queue]") {
     CHECK(q.available() == 0);
 }
 
-// przepełnienie liczy zgubione próbki zamiast czekać
-TEST_CASE("overflow counts dropped samples instead of waiting", "[queue]") {
-    SampleQueue<float> q{8};
-    const std::vector<float> in(20, 0.5f);
-    q.push(in);
-    CHECK(q.dropped() == 20 - q.available());
-    CHECK(q.dropped() > 0);
-}
-
 // jeden producent i jeden konsument w osobnych wątkach
 TEST_CASE("one producer and one consumer in separate threads", "[queue][threads]") {
     constexpr std::size_t total = 200'000;

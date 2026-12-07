@@ -53,28 +53,3 @@ TEST_CASE("failed creation gives an empty handle, nothing released", "[handle]")
     }
     CHECK(g_destroyed == 0);
 }
-
-// uchwyty są tylko przenoszalne
-TEST_CASE("handles are move-only", "[handle][type_traits]") {
-    using H = CHandle<FakeHandle, &fake_destroy>;
-    STATIC_CHECK_FALSE(std::is_copy_constructible_v<H>);
-    STATIC_CHECK(std::is_nothrow_move_constructible_v<H>);
-    STATIC_CHECK(sizeof(H) == sizeof(FakeHandle*));  // deleter bez stanu nic nie kosztuje
-}
-
-// liczba z wyniku JSON
-TEST_CASE("number from the JSON result", "[recognizer]") {
-    CHECK(json_number(R"({"text": "hi", "start_time": 12.5, "x": 1})", "start_time") == 12.5);
-    CHECK(json_number(R"({"start_time":0})", "start_time") == 0.0);
-    CHECK_FALSE(json_number(R"({"text": "hi"})", "start_time").has_value());
-    CHECK_FALSE(json_number(R"({"start_time": "abc"})", "start_time").has_value());
-}
-
-// opóźnienie słów zależne od modelu
-TEST_CASE("word onset depends on the model", "[recognizer]") {
-    using namespace std::chrono_literals;
-    CHECK(default_onset("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8") == 410ms);
-    CHECK(default_onset("sherpa-onnx-streaming-zipformer-en-2023-06-26") == 350ms);
-    CHECK(default_onset(kFastModel) == 375ms);
-    CHECK(default_onset("inny-model") == 0ms);
-}

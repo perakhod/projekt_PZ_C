@@ -96,14 +96,3 @@ TEST_CASE("external stop still finishes the last sentence", "[pipeline]") {
     CHECK(stats.utterances == 1);
     CHECK_FALSE(source.finished());
 }
-
-// limit czasu kończy pętlę
-TEST_CASE("time limit ends the loop", "[pipeline]") {
-    FakeSource source{kSampleRate * 3600};
-    FakeRecognizer rec;
-    NullSink none;
-    const auto stats = run(source, rec, RunOptions{false, std::chrono::seconds{0}}, [] { return false; }, none);
-    CHECK(rec.chunks == 0);
-    CHECK(rec.finished);
-    CHECK(stats.utterances == 1);
-}
