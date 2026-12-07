@@ -126,13 +126,19 @@ i `--model models/sherpa-onnx-streaming-zipformer-en-2023-06-26`.
 
 ## Budowanie
 
+Potrzebne: Visual Studio 2022+ albo Build Tools z „Programowaniem aplikacji
+klasycznych w C++” (MSVC, CMake, Ninja i vcpkg są w zestawie), Git i internet.
+
 ```bat
-set VCPKG_ROOT=C:\sciezka\do\vcpkg
+git clone https://github.com/perakhod/projekt_PZ_C.git
+cd projekt_PZ_C
 build.bat
 ```
 
 `build.bat` znajduje Visual Studio, konfiguruje projekt (preset
-`windows-release`), kompiluje i uruchamia testy. Ręcznie, w „Developer
+`windows-release`; biblioteki pobiera CMake i vcpkg), kompiluje, za pierwszym
+razem pobiera modele (`LiveSubs-models.zip` z wydania, ok. 560 MB) i
+uruchamia testy. Własny vcpkg: zmienna `VCPKG_ROOT`. Ręcznie, w „Developer
 Command Prompt for VS”:
 
 ```bat
@@ -369,11 +375,12 @@ Decyzje, które wyszły z testów:
 | Zagadnienie | Gdzie |
 |---|---|
 | **Koncepty** | `SampleSource` (`audio.hpp`), `SpeechRecognizer`, `EventSink`, `ProgressSink` (`pipeline.hpp`; atrapy w `test_pipeline.cpp` spełniają te same koncepty), `WordDecoder` i szablon klasy `TwoPass<SpeechRecognizer First, WordDecoder Second>`, który sam spełnia `SpeechRecognizer` (`two_pass.hpp`), `SubtitleFormat` (`subtitles.hpp`), `std::predicate`, `std::floating_point` w `SampleQueue`, `if constexpr (ProgressSink<…>)` w `report()`, `requires` w `text::join` i `make_handle` |
-| **std::expected** | błędy bez wyjątków: `Timecode::parse`, `ModelFiles::find`, `Recognizer::create`, `LiveSource/FileSource::open`, `SubtitleFile::open`, `parse_command_line` |
-| **std::variant** | `InputSpec` (loopback / mikrofon / plik), `AnyFormat` (SRT / VTT / tekst), `RecognitionEvent`; `std::visit` z pomocnikiem `overloaded` |
+| **std::expected** | błędy bez wyjątków: `Timecode::parse`, `ModelFiles::find`, `Recognizer::create`, `Refiner::create`, `load_models`, `LiveSource/FileSource::open`, `SubtitleFile::open`, `parse_command_line` |
+| **std::variant** | `InputSpec` (loopback / mikrofon / plik), `AnyFormat` (SRT / VTT / tekst), `RecognitionEvent`; `std::visit` z pomocnikiem `overloaded` (`with_source` w `session.hpp`) |
 | **std::chrono** | `Timecode` (`hh_mm_ss`, `round`, `floor`), odtwarzanie pliku w tempie rzeczywistym (`sleep_until`), dopełnianie ciszy, `--stop-after`, chowanie napisów na ekranie po ciszy, pomiar opóźnienia i RTF |
 | Szablony wariadyczne i wyrażenia złożenia | `log::concat` (`(os << ... << args)`), `dispatch` (`(sinks.handle(e), ...)`), `report`, `overloaded`, `run(…, Sinks&...)` |
-| Doskonałe przekazywanie | `log::write/info/…`, `make_handle`, warunek zatrzymania w `run()`, `Engine::read(F&&)` |
+| Lambdy generyczne i `if constexpr` | `with_source` / `with_passes` (`session.hpp`): jedna lambda `[&](auto& source, bool live)` dla pliku i urządzenia, `[&](auto& rec)` dla jednego i dwóch przejść; rodzaj źródła rozpoznany przez `if constexpr` w `main.cpp` i `gui/engine.cpp` |
+| Doskonałe przekazywanie | `log::write/info/…`, `make_handle`, warunek zatrzymania w `run()`, `with_passes(…, F&&)`, `Engine::read(F&&)` |
 | Wątki (dodatkowo) | `std::jthread` + `std::stop_token` (przycisk Stop, okno napisów), `std::stop_callback`, `std::promise` (błąd z wątku okna) |
 | Cechy typów i metaprogramowanie | `make_handle` (`std::invoke_result_t`, `std::remove_pointer_t`, `std::is_pointer_v`), `CHandle<T, auto Destroy>`; `static_assert` z `std::is_trivially_copyable_v` w `SampleQueue` |
 | Literały | literał użytkownika `"00:01:02,500"_tc` sprawdzany w czasie kompilacji (`consteval`), literały surowe `R"(…)"` w pomocy, `std::chrono_literals` |
