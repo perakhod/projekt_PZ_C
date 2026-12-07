@@ -6,10 +6,6 @@
 #define MA_NO_NODE_GRAPH
 #define MINIAUDIO_IMPLEMENTATION
 
-#if defined(_MSC_VER)
-#pragma warning(push, 0)
-#endif
+#pragma warning(push, 0)  // ostrzeżenia z cudzego nagłówka nie zasłaniają własnych
 #include <miniaudio.h>
-#if defined(_MSC_VER)
 #pragma warning(pop)
-#endif

@@ -9,13 +9,9 @@
 #define MA_NO_ENGINE
 #define MA_NO_GENERATION
 #define MA_NO_NODE_GRAPH
-#if defined(_MSC_VER)
-#pragma warning(push, 0)
-#endif
+#pragma warning(push, 0)  // ostrzeżenia z cudzego nagłówka nie zasłaniają własnych
 #include <miniaudio.h>
-#if defined(_MSC_VER)
 #pragma warning(pop)
-#endif
 
 #include "sample_queue.hpp"
 
@@ -61,24 +57,6 @@ std::expected<DeviceLists, std::string> devices(Context& c) {
 }
 
 }  // namespace
-
-std::string describe(const InputSpec& input) {
-    return std::visit(
-        overloaded{
-            [](const LoopbackInput& l) {
-                return l.device ? std::format("dźwięk komputera (wyjście nr {})", *l.device)
-                                : std::string{"dźwięk komputera (domyślne wyjście)"};
-            },
-            [](const MicrophoneInput& m) {
-                return m.device ? std::format("mikrofon (wejście nr {})", *m.device)
-                                : std::string{"mikrofon (domyślne wejście)"};
-            },
-            [](const FileInput& f) {
-                return std::format("plik {}{}", f.path.string(), f.realtime ? " (w czasie rzeczywistym)" : "");
-            },
-        },
-        input);
-}
 
 std::expected<std::vector<DeviceInfo>, std::string> list_devices(DeviceKind kind) {
     Context c;

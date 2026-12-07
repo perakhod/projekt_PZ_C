@@ -48,8 +48,6 @@ struct overloaded : Fs... {
     using Fs::operator()...;
 };
 
-[[nodiscard]] std::string describe(const InputSpec& input);
-
 enum class DeviceKind { playback, capture };
 
 struct DeviceInfo {
