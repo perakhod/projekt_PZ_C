@@ -29,26 +29,54 @@ stron, ale też treści wideo i audio (np. YouTube). Ustawienia modelu
 (opóźnienie słów, 0,8 s ciszy na końcu, reguły końca zdania) pochodzą z
 pomiarów wykonanych w tej pracy.
 
+## Gotowy program (bez kompilacji)
+
+W zakładce **Releases** repozytorium jest paczka
+`LiveSubs-0.2.0-win-x64.zip` (ok. 10 MB; wersja z kartą graficzną:
+`…-win-x64-gpu.zip`). Nie wymaga Visual Studio ani instalacji:
+
+1. rozpakuj folder;
+2. uruchom `pobierz_modele.bat` (raz; modele ok. 700 MB do `models\`);
+3. uruchom `livesubs-gui.exe`.
+
+Paczka zawiera programy, potrzebne biblioteki DLL (ustalone z tabel importów),
+bibliotekę uruchomieniową Visual C++, instrukcję `CZYTAJ.txt` i licencje
+bibliotek. Tworzy ją `package.bat` (zob. „Budowanie”).
+
 ## Wersja okienkowa
 
-`build\release\livesubs-gui.exe` (albo przeciągnij plik audio na ikonę
-programu: zostanie od razu rozpoznany):
+![Okno LiveSubs przed rozpoczęciem](docs/okno.png)
 
-* po lewej: źródło dźwięku (dźwięk komputera / mikrofon / plik, wybór
-  urządzenia), katalog modelu (z kontrolą, czy jest kompletny), pauza
-  kończąca zdanie, wątki, „Dokładniejsze napisy (Parakeet)” (drugie
-  przejście), „Karta graficzna (DirectML)” (w wersji z `build_gpu.bat`),
-  napisy na ekranie; przycisk **Start / Stop**;
-* po prawej: rozpoznany tekst – szary wiersz to zdanie w trakcie (najnowsze
-  słowa wyróżnione jak w karaoke), białe to zdania zakończone z czasem; **Zapisz napisy…** (SRT / WebVTT / TXT),
-  **Kopiuj tekst**, **Wyczyść**;
-* na dole pasek stanu: stan, źródło, ile dźwięku rozpoznano, opóźnienie,
-  postęp pliku;
-* pomoc w programie: menu **Pomoc → Jak używać** (F1) i **O programie**
-  (wersja, biblioteki, licencje), podpowiedzi „(?)” przy ustawieniach.
+`livesubs-gui.exe` (albo przeciągnij plik audio na ikonę programu: zostanie
+od razu rozpoznany). Po lewej trzy proste kroki zamiast listy ustawień:
 
-Rozpoznawanie działa w osobnym wątku, więc okno nie zamarza (wczytanie
-modelu trwa ok. 1 s). Interfejs: Dear ImGui na Direct3D 11.
+1. **Skąd jest dźwięk?** – duże karty: dźwięk komputera (film na YouTube,
+   rozmowa), mikrofon, plik audio (z przełącznikiem „w tempie odtwarzania”);
+2. **Gdzie pokazać napisy?** – przełącznik „Nad filmem, na całym ekranie”;
+3. **Dokładnie czy szybko?** – „Najdokładniej” (drugie przejście, Parakeet)
+   albo „Najszybciej”; w wersji z kartą graficzną przełącznik „Licz na karcie
+   graficznej”.
+
+Szczegóły (urządzenie, model strumieniowy, pauza, wątki, wielkość napisów)
+są schowane w **Ustawieniach zaawansowanych**. Duży przycisk
+**Rozpocznij / Zatrzymaj** jest zawsze widoczny na dole. Program pamięta
+ustawienia między uruchomieniami (`%APPDATA%\LiveSubs\settings.ini`).
+
+![Okno LiveSubs w trakcie rozpoznawania](docs/okno-napisy.png)
+
+Po prawej tekst jak w dokumencie: duże litery, czas z boku, zdanie w trakcie
+(„teraz”) z najnowszymi słowami wyróżnionymi na żółto jak w karaoke,
+wskaźnik „Słucham”, przyciski **Zapisz** (SRT / WebVTT / TXT, Ctrl+S),
+**Kopiuj**, **Wyczyść**. Pusty ekran podpowiada, co zrobić. Na dole pasek
+stanu (stan, ile dźwięku rozpoznano, opóźnienie, postęp pliku). Pomoc:
+**Pomoc** (F1) i **O programie** (wersja, biblioteki, licencje), podpowiedzi
+„(?)”.
+
+Rozpoznawanie działa w osobnym wątku, więc okno nie zamarza. Interfejs: Dear
+ImGui na Direct3D 11, własna kolorystyka, czcionki Segoe UI i ikony Segoe MDL2
+Assets (czcionki systemu Windows). Zrzuty okna do dokumentacji robi sam
+program: `LIVESUBS_SCREENSHOT=plik.bmp` (i `LIVESUBS_SCREENSHOT_AFTER=sekundy`)
+zapisuje klatkę i kończy, bez zajmowania ekranu.
 
 ## Funkcje
 
@@ -145,6 +173,27 @@ graficzna (DirectML)”. Bez tej wersji `--gpu` tylko ostrzega i liczy procesor.
 
 W PowerShell program z bieżącego katalogu uruchamia się z `.\` na początku:
 `.\build\release\livesubs.exe -h`.
+
+### Gotowa paczka
+
+```bat
+package.bat
+```
+
+tworzy `dist\LiveSubs-<wersja>-win-x64.zip` (oraz `…-gpu.zip`, jeśli jest
+`build\gpu`) przez `cmake/package.cmake`: programy, biblioteki DLL ustalone
+przez `file(GET_RUNTIME_DEPENDENCIES)` (tylko te, których programy naprawdę
+używają), biblioteka uruchomieniowa Visual C++ z Visual Studio, skrypt
+`packaging/pobierz_modele.bat`, `CZYTAJ.txt` i licencje z
+`packaging/licenses/`. `package.bat modele` pakuje też modele:
+`LiveSubs-models.zip` (FastConformer + Parakeet Ultra) i
+`LiveSubs-models-gpu.zip` (Parakeet v2 fp16). Modele są w osobnym zip, bo
+wydania sherpa-onnx mają tylko `.tar.bz2`, a `tar` wbudowany w Windows nie
+rozpakowuje bzip2 (sprawdzone: bsdtar 3.8.4 bez bz2lib); zip rozpakowuje.
+`pobierz_modele.bat` pobiera je z `releases/latest` tego repozytorium
+(`curl.exe`, `tar.exe` – oba są w Windows 10 1803+). Licencja modeli (CC BY
+4.0) pozwala je rozpowszechniać z podaniem autorów
+(`packaging/LICENCJE_MODELI.txt`, w paczce: `models\LICENCJE_MODELI.txt`).
 
 ## Użycie
 
@@ -286,6 +335,8 @@ Strumieniowy FastConformer zostaje zawsze na procesorze: jest mały (RTF
 | `src/terminal.*` | wyświetlanie w konsoli |
 | `src/overlay.hpp`, `src/overlay_win32.cpp` | napisy na ekranie: okno warstwowe, Direct2D + DirectWrite, własny wątek (`std::jthread`) |
 | `src/log.hpp` | komunikaty diagnostyczne |
+| `eval/asr_benchmark.py` | porównanie modeli na publicznych zbiorach (WER, szybkość); wyniki w `eval/results/` |
+| `cmake/package.cmake`, `package.bat`, `packaging/` | gotowa paczka do pobrania |
 
 Decyzje, które wyszły z testów:
 

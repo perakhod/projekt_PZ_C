@@ -10,3 +10,11 @@ CMakeUserPresets.json
 # napisy z próbnych uruchomień
 *.srt
 *.vtt
+
+# zbiory do oceny i kopia programu na czas pomiaru (eval/asr_benchmark.py)
+eval/data/
+eval/.bin/
+
+# gotowe paczki (package.bat)
+dist/
+eval/*.log

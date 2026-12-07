@@ -53,7 +53,7 @@ std::expected<ModelFiles, std::string> ModelFiles::find(const fs::path& dir) {
     std::error_code ec;
     if (!fs::is_directory(dir, ec)) {
         return std::unexpected(std::format(
-            "nie ma katalogu modelu '{}'. Pobierz model: cmake -P cmake/download_model.cmake "
+            "nie ma katalogu modelu '{}'. Pobierz modele: pobierz_modele.bat (gotowa paczka) albo cmake -P cmake/download_model.cmake (źródła) "
             "albo wskaż katalog opcją --model", dir.string()));
     }
     ModelFiles m;

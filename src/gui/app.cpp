@@ -1,8 +1,11 @@
 #include "app.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <format>
 #include <fstream>
+#include <map>
 
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
@@ -18,15 +21,38 @@ namespace livesubs::gui {
 
 namespace {
 
-const ImVec4 kGray{0.62f, 0.64f, 0.70f, 1.0f};
-const ImVec4 kGreen{0.36f, 0.80f, 0.45f, 1.0f};
-const ImVec4 kYellow{0.95f, 0.78f, 0.30f, 1.0f};
-const ImVec4 kRed{0.95f, 0.40f, 0.40f, 1.0f};
-const ImVec4 kBlue{0.45f, 0.65f, 1.0f, 1.0f};
-const ImVec4 kLive{0.80f, 0.82f, 0.88f, 1.0f};       // zdanie w trakcie
+// ── wygląd ──────────────────────────────────────────────────────────────────
+
+const ImVec4 kText{0.91f, 0.92f, 0.95f, 1.0f};
+const ImVec4 kMuted{0.56f, 0.59f, 0.66f, 1.0f};
+const ImVec4 kAccent{0.49f, 0.61f, 1.00f, 1.0f};
+const ImVec4 kGreen{0.18f, 0.64f, 0.42f, 1.0f};
+const ImVec4 kRed{0.85f, 0.33f, 0.31f, 1.0f};
+const ImVec4 kYellow{0.98f, 0.80f, 0.30f, 1.0f};
+const ImVec4 kLive{0.78f, 0.81f, 0.88f, 1.0f};       // zdanie w trakcie
 const ImVec4 kHighlight{1.0f, 0.84f, 0.28f, 1.0f};  // najnowsze słowa (karaoke)
 
-/** Znak „(?)” z podpowiedzią: pomoc dostępna wprost w oknie. */
+// znaki ikon z czcionki Segoe MDL2 Assets (Windows 10/11)
+constexpr const char* kIconSpeaker = "";
+constexpr const char* kIconMic = "";
+constexpr const char* kIconFile = "";
+constexpr const char* kIconPlay = "";
+constexpr const char* kIconStop = "";
+constexpr const char* kIconSave = "";
+constexpr const char* kIconCopy = "";
+constexpr const char* kIconClear = "";
+constexpr const char* kIconHelp = "";
+constexpr const char* kIconInfo = "";
+constexpr const char* kIconScreen = "";
+constexpr const char* kIconSettings = "";
+
+ImVec4 with_alpha(ImVec4 c, float a) { return {c.x, c.y, c.z, a}; }
+ImVec4 mix(ImVec4 a, ImVec4 b, float t) {
+    return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t};
+}
+ImVec2 operator+(ImVec2 a, ImVec2 b) { return {a.x + b.x, a.y + b.y}; }
+
+/** Znak „(?)” z podpowiedzią. */
 void help_marker(const char* text) {
     ImGui::SameLine();
     ImGui::TextDisabled("(?)");
@@ -44,6 +70,9 @@ void bullet(const char* text) {
     ImGui::SameLine();
     ImGui::TextWrapped("%s", text);
 }
+
+/** Tekst ikony i napis na przycisku: „<ikona>  Zapisz”. */
+std::string label(const char* icon, std::string_view text) { return std::format("{}  {}", icon, text); }
 
 /**
  * Zdanie w trakcie słowo po słowie: najnowsze słowa żółte, w ciągu 0,7 s
@@ -65,30 +94,160 @@ void karaoke_line(const std::vector<CaptionWord>& words) {
                 x = 0.0f;  // nowy wiersz
             }
         }
-        const float h = highlight(words[i].appeared, now);
-        const ImVec4 c{kLive.x + (kHighlight.x - kLive.x) * h, kLive.y + (kHighlight.y - kLive.y) * h,
-                       kLive.z + (kHighlight.z - kLive.z) * h, 1.0f};
-        ImGui::TextColored(c, "%s", words[i].text.c_str());
+        ImGui::TextColored(mix(kLive, kHighlight, highlight(words[i].appeared, now)), "%s", words[i].text.c_str());
         x += w;
     }
 }
 
 ImVec4 state_color(EngineState s) {
     switch (s) {
-        case EngineState::idle: return kGray;
+        case EngineState::idle: return kMuted;
         case EngineState::loading:
         case EngineState::finishing: return kYellow;
         case EngineState::running: return kGreen;
-        case EngineState::finished: return kBlue;
+        case EngineState::finished: return kAccent;
         case EngineState::failed: return kRed;
     }
-    return kGray;
+    return kMuted;
 }
 
 }  // namespace
 
-App::App(HWND hwnd, float scale, std::optional<std::filesystem::path> start_file) : hwnd_{hwnd}, scale_{scale} {
+// ── kontrolki ───────────────────────────────────────────────────────────────
+
+namespace {
+
+/** Nagłówek kroku: numer w kółku i tytuł półgrubą czcionką. */
+void step_heading(ImFont* bold, int number, const char* title) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float h = ImGui::GetFontSize() * 1.25f;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float r = h * 0.5f;
+    dl->AddCircleFilled(p + ImVec2{r, r}, r, ImGui::GetColorU32(with_alpha(kAccent, 0.22f)));
+    const auto n = std::to_string(number);
+    const ImVec2 ns = ImGui::CalcTextSize(n.c_str());
+    dl->AddText(p + ImVec2{r - ns.x * 0.5f, r - ns.y * 0.5f}, ImGui::GetColorU32(kAccent), n.c_str());
+    ImGui::Dummy(ImVec2{h, h});
+    ImGui::SameLine(0, h * 0.45f);
+    ImGui::PushFont(bold, 0.0f);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (h - ImGui::GetFontSize()) * 0.5f);
+    ImGui::TextUnformatted(title);
+    ImGui::PopFont();
+}
+
+/** Duża karta wyboru: ikona w kółku, tytuł i opis. Zwraca true po kliknięciu. */
+bool choice_card(ImFont* bold, const char* id, const char* icon, const char* title, const char* desc, bool selected) {
+    ImGui::PushID(id);
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const float line = ImGui::GetTextLineHeight();
+    const float pad = st.FramePadding.x;
+    const float h = line * 2.3f + pad * 1.2f;
+    const float w = ImGui::GetContentRegionAvail().x;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton("card", ImVec2{w, h});
+    const bool hovered = ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec4 bg = selected ? with_alpha(kAccent, 0.14f) : st.Colors[hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg];
+    dl->AddRectFilled(p, p + ImVec2{w, h}, ImGui::GetColorU32(bg), st.FrameRounding);
+    if (selected) dl->AddRect(p, p + ImVec2{w, h}, ImGui::GetColorU32(kAccent), st.FrameRounding, 0, 1.5f);
+    // ikona w kółku
+    const float r = h * 0.30f;
+    const ImVec2 c = p + ImVec2{pad + r, h * 0.5f};
+    dl->AddCircleFilled(c, r, ImGui::GetColorU32(selected ? with_alpha(kAccent, 0.28f) : ImVec4{1, 1, 1, 0.06f}));
+    const float isz = r * 1.05f;
+    ImFont* font = ImGui::GetFont();
+    const ImVec2 is = font->CalcTextSizeA(isz, FLT_MAX, 0.0f, icon);
+    dl->AddText(font, isz, c + ImVec2{-is.x * 0.5f, -is.y * 0.5f}, ImGui::GetColorU32(selected ? kAccent : kText), icon);
+    // tytuł i opis
+    const float tx = c.x + r + pad;
+    const float ty = p.y + (h - line * 2.05f) * 0.5f;
+    dl->AddText(bold, ImGui::GetFontSize(), ImVec2{tx, ty}, ImGui::GetColorU32(kText), title);
+    dl->AddText(font, ImGui::GetFontSize() * 0.88f, ImVec2{tx, ty + line * 1.1f}, ImGui::GetColorU32(kMuted), desc);
+    ImGui::PopID();
+    return clicked;
+}
+
+/** Przełącznik (jak w telefonie) z opisem; cały wiersz klikalny. */
+bool toggle_row(const char* id, const char* title, const char* desc, bool* value, bool enabled = true) {
+    ImGui::PushID(id);
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const float line = ImGui::GetTextLineHeight();
+    const float w = ImGui::GetContentRegionAvail().x;
+    const float h = desc ? line * 2.15f : line * 1.3f;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::BeginDisabled(!enabled);
+    const bool clicked = ImGui::InvisibleButton("row", ImVec2{w, h});
+    ImGui::EndDisabled();
+    if (clicked && enabled) *value = !*value;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float alpha = enabled ? 1.0f : 0.45f;
+    dl->AddText(p, ImGui::GetColorU32(with_alpha(kText, alpha)), title);
+    if (desc) dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.88f, p + ImVec2{0, line * 1.08f},
+                          ImGui::GetColorU32(with_alpha(kMuted, alpha)), desc);
+    // przełącznik po prawej
+    const float th = line * 1.05f, tw = th * 1.8f;
+    const ImVec2 tp{p.x + w - tw, p.y + (h - th) * 0.5f};
+    const bool on = *value && enabled;
+    dl->AddRectFilled(tp, tp + ImVec2{tw, th}, ImGui::GetColorU32(on ? with_alpha(kAccent, alpha) : st.Colors[ImGuiCol_FrameBgActive]),
+                      th * 0.5f);
+    const float kr = th * 0.5f - 2.5f;
+    dl->AddCircleFilled(ImVec2{on ? tp.x + tw - th * 0.5f : tp.x + th * 0.5f, tp.y + th * 0.5f}, kr,
+                        ImGui::GetColorU32(with_alpha(ImVec4{1, 1, 1, 1}, alpha)));
+    ImGui::PopID();
+    return clicked && enabled;
+}
+
+/** Wybór jednej z kilku opcji jako połączone przyciski. */
+bool segmented(const char* id, int* value, std::initializer_list<std::pair<const char*, bool>> options) {
+    ImGui::PushID(id);
+    bool changed = false;
+    const float w = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * (options.size() - 1)) /
+                    static_cast<float>(options.size());
+    int i = 0;
+    for (const auto& [text, enabled] : options) {
+        if (i > 0) ImGui::SameLine();
+        const bool sel = *value == i;
+        ImGui::PushStyleColor(ImGuiCol_Button, sel ? with_alpha(kAccent, 0.85f) : ImGui::GetStyle().Colors[ImGuiCol_FrameBg]);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, sel ? kAccent : ImGui::GetStyle().Colors[ImGuiCol_FrameBgHovered]);
+        ImGui::PushStyleColor(ImGuiCol_Text, sel ? ImVec4{0.06f, 0.07f, 0.10f, 1.0f} : kText);
+        ImGui::BeginDisabled(!enabled);
+        if (ImGui::Button(text, ImVec2{w, ImGui::GetFrameHeight() * 1.15f}) && !sel) {
+            *value = i;
+            changed = true;
+        }
+        ImGui::EndDisabled();
+        ImGui::PopStyleColor(3);
+        ++i;
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+/** Przycisk z ikoną w kolorze tła (pasek narzędzi). */
+bool tool_button(const char* icon, const char* text) {
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{0, 0, 0, 0});
+    const bool r = ImGui::Button(label(icon, text).c_str());
+    ImGui::PopStyleColor();
+    return r;
+}
+
+std::filesystem::path settings_path() {
+    char* appdata = nullptr;
+    std::size_t len = 0;
+    if (_dupenv_s(&appdata, &len, "APPDATA") != 0 || !appdata) return {};
+    std::filesystem::path p{appdata};
+    std::free(appdata);
+    return p / "LiveSubs" / "settings.ini";
+}
+
+}  // namespace
+
+// ── App ─────────────────────────────────────────────────────────────────────
+
+App::App(HWND hwnd, float scale, Fonts fonts, std::optional<std::filesystem::path> start_file)
+    : hwnd_{hwnd}, scale_{scale}, fonts_{fonts} {
     model_dir_ = default_model_dir().string();
+    load_settings();
     find_models();
     refresh_devices();
     if (start_file) {
@@ -97,6 +256,51 @@ App::App(HWND hwnd, float scale, std::optional<std::filesystem::path> start_file
         realtime_ = true;  // jak odtwarzanie: tekst pojawia się w tempie mowy
         autostart_ = true;
     }
+}
+
+App::~App() { save_settings(); }
+
+void App::load_settings() {
+    std::ifstream in{settings_path()};
+    std::map<std::string, std::string> kv;
+    for (std::string line; std::getline(in, line);) {
+        if (const auto eq = line.find('='); eq != std::string::npos) kv[line.substr(0, eq)] = line.substr(eq + 1);
+    }
+    auto num = [&](const char* key, auto& out, auto lo, auto hi) {
+        if (const auto it = kv.find(key); it != kv.end()) {
+            try {
+                out = std::clamp(static_cast<std::remove_reference_t<decltype(out)>>(std::stod(it->second)), lo, hi);
+            } catch (...) {  // uszkodzony plik ustawień: wartość domyślna
+            }
+        }
+    };
+    num("source", source_, 0, 2);
+    num("pause", pause_, 0.2f, 2.0f);
+    num("threads", threads_, 1, 8);
+    num("font_px", font_px_, 16, 96);
+    num("lines", lines_, 1, 4);
+    auto flag = [&](const char* key, bool& out) {
+        if (const auto it = kv.find(key); it != kv.end()) out = it->second == "1";
+    };
+    flag("overlay", overlay_);
+    flag("refine", refine_);
+    flag("gpu", gpu_);
+    flag("realtime", realtime_);
+    if (const auto it = kv.find("file"); it != kv.end()) file_path_ = it->second;
+    if (const auto it = kv.find("model"); it != kv.end() && std::filesystem::exists(std::filesystem::path{it->second} / "tokens.txt")) {
+        model_dir_ = it->second;
+    }
+}
+
+void App::save_settings() const {
+    const auto path = settings_path();
+    if (path.empty()) return;
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    std::ofstream out{path};
+    out << "source=" << source_ << "\npause=" << pause_ << "\nthreads=" << threads_ << "\nfont_px=" << font_px_
+        << "\nlines=" << lines_ << "\noverlay=" << overlay_ << "\nrefine=" << refine_ << "\ngpu=" << gpu_
+        << "\nrealtime=" << realtime_ << "\nfile=" << file_path_ << "\nmodel=" << model_dir_ << '\n';
 }
 
 void App::refresh_devices() {
@@ -149,19 +353,27 @@ void App::frame() {
     ImGui::SetNextWindowPos(vp->WorkPos);
     ImGui::SetNextWindowSize(vp->WorkSize);
     constexpr ImGuiWindowFlags kMain = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_MenuBar |
-                                       ImGuiWindowFlags_NoBringToFrontOnFocus;
+                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
     ImGui::Begin("LiveSubs", nullptr, kMain);
-    menu_bar();
+    header();
 
     const float status_h = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
-    ImGui::BeginChild("settings", ImVec2(390.0f * scale_, -status_h), ImGuiChildFlags_Borders);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyle().Colors[ImGuiCol_PopupBg]);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{18 * scale_, 16 * scale_});
+    ImGui::BeginChild("left", ImVec2(400.0f * scale_, -status_h), ImGuiChildFlags_AlwaysUseWindowPadding);
+    const float button_h = ImGui::GetFrameHeight() * 2.0f;
+    ImGui::BeginChild("settings", ImVec2(0, -(button_h + ImGui::GetStyle().ItemSpacing.y * 1.5f)), ImGuiChildFlags_None,
+                      ImGuiWindowFlags_NoBackground);
     settings_panel();
     ImGui::EndChild();
+    start_button();
+    ImGui::EndChild();
     ImGui::SameLine();
-    ImGui::BeginChild("transcript", ImVec2(0, -status_h), ImGuiChildFlags_Borders);
+    ImGui::BeginChild("transcript", ImVec2(0, -status_h), ImGuiChildFlags_AlwaysUseWindowPadding);
     transcript_panel();
     ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
     status_bar();
     ImGui::End();
 
@@ -175,189 +387,261 @@ void App::frame() {
     }
 }
 
-void App::menu_bar() {
-    if (!ImGui::BeginMenuBar()) return;
-    if (ImGui::BeginMenu("Plik")) {
-        if (ImGui::MenuItem("Zapisz napisy…", "Ctrl+S")) save_subtitles();
-        if (ImGui::MenuItem("Kopiuj cały tekst")) copy_text();
-        if (ImGui::MenuItem("Wyczyść tekst")) engine_.clear();
-        ImGui::Separator();
-        if (ImGui::MenuItem("Zakończ", "Alt+F4")) PostMessageW(hwnd_, WM_CLOSE, 0, 0);
-        ImGui::EndMenu();
-    }
-    if (ImGui::BeginMenu("Pomoc")) {
-        if (ImGui::MenuItem("Jak używać", "F1")) show_help_ = true;
-        if (ImGui::MenuItem("O programie")) show_about_ = true;
-        ImGui::EndMenu();
-    }
-    ImGui::EndMenuBar();
+void App::header() {
+    const float y0 = ImGui::GetCursorPosY();
+    ImGui::PushFont(fonts_.bold, ImGui::GetStyle().FontSizeBase * 1.35f);
+    const float title_h = ImGui::GetFontSize();
+    ImGui::TextColored(kAccent, "%s", kIconScreen);
+    ImGui::SameLine();
+    ImGui::TextUnformatted("LiveSubs");
+    ImGui::PopFont();
+    ImGui::SameLine();
+    // wszystko w pasku wyrównane do środka wysokości tytułu
+    const float mid = y0 + title_h * 0.5f;
+    ImGui::SetCursorPosY(mid - ImGui::GetTextLineHeight() * 0.5f);
+    ImGui::TextColored(kMuted, "napisy na żywo do angielskiej mowy");
+
+    const auto help = label(kIconHelp, "Pomoc");
+    const auto about = label(kIconInfo, "O programie");
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const float bw = ImGui::CalcTextSize(help.c_str()).x + ImGui::CalcTextSize(about.c_str()).x + st.FramePadding.x * 4 + st.ItemSpacing.x;
+    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - bw);
+    ImGui::SetCursorPosY(mid - ImGui::GetFrameHeight() * 0.5f);
+    if (tool_button(kIconHelp, "Pomoc")) show_help_ = true;
+    ImGui::SetItemTooltip("Jak używać programu (F1)");
+    ImGui::SameLine();
+    ImGui::SetCursorPosY(mid - ImGui::GetFrameHeight() * 0.5f);
+    if (tool_button(kIconInfo, "O programie")) show_about_ = true;
+    ImGui::SetCursorPosY(y0 + std::max(title_h, ImGui::GetFrameHeight()) + st.ItemSpacing.y);
 }
 
 void App::settings_panel() {
     const bool busy = engine_.busy();
+    const float gap = ImGui::GetStyle().ItemSpacing.y * 1.6f;
     ImGui::BeginDisabled(busy);  // ustawień nie zmienia się w trakcie
 
-    ImGui::SeparatorText("Źródło dźwięku");
-    ImGui::RadioButton("Dźwięk komputera", &source_, 0);
-    help_marker("To, co gra komputer: film w przeglądarce (np. YouTube), odtwarzacz, rozmowa wideo. "
-                "Przechwytywane bez kabli i mikrofonu (Windows WASAPI loopback).");
-    ImGui::RadioButton("Mikrofon", &source_, 1);
-    ImGui::RadioButton("Plik audio", &source_, 2);
-    help_marker("WAV, MP3 albo FLAC. Domyślnie rozpoznawany najszybciej, jak się da (ok. 20× szybciej niż "
-                "czas trwania); z opcją „w tempie odtwarzania” tak, jakby był odtwarzany.");
+    // 1. źródło dźwięku
+    step_heading(fonts_.bold, 1, "Skąd jest dźwięk?");
+    if (choice_card(fonts_.bold, "loopback", kIconSpeaker, "Dźwięk komputera", "film na YouTube, odtwarzacz, rozmowa", source_ == 0)) source_ = 0;
+    if (choice_card(fonts_.bold, "mic", kIconMic, "Mikrofon", "to, co mówisz Ty albo osoby obok", source_ == 1)) source_ = 1;
+    if (choice_card(fonts_.bold, "file", kIconFile, "Plik audio", "nagranie WAV, MP3 albo FLAC", source_ == 2)) source_ = 2;
+    if (source_ == 2) {
+        const float bw = ImGui::CalcTextSize("Wybierz…").x + ImGui::GetStyle().FramePadding.x * 2;
+        ImGui::SetNextItemWidth(-bw - ImGui::GetStyle().ItemSpacing.x);
+        ImGui::InputTextWithHint("##file", "wybierz plik z nagraniem", &file_path_);
+        ImGui::SameLine();
+        if (ImGui::Button("Wybierz…", ImVec2(bw, 0))) {
+            if (const auto p = choose_audio_file(hwnd_)) file_path_ = p->string();
+        }
+        toggle_row("realtime", "W tempie odtwarzania",
+                   realtime_ ? "tekst pojawia się w tempie mowy" : "wyłączone: najszybciej, jak się da", &realtime_);
+    }
+    ImGui::Dummy(ImVec2{0, gap});
 
-    const float button_w = ImGui::CalcTextSize("Wybierz…").x + ImGui::GetStyle().FramePadding.x * 2;
+    // 2. napisy na ekranie
+    step_heading(fonts_.bold, 2, "Gdzie pokazać napisy?");
+    toggle_row("overlay", "Nad filmem, na całym ekranie", "pasek u dołu ekranu, nad wszystkimi oknami", &overlay_);
+    ImGui::TextColored(kMuted, "Tekst zawsze widać też po prawej stronie.");
+    ImGui::Dummy(ImVec2{0, gap});
+
+    // 3. dokładnie czy szybko
+    step_heading(fonts_.bold, 3, "Dokładnie czy szybko?");
+    refine_available_ = std::filesystem::exists(std::filesystem::path{model_dir_}.parent_path() / kRefinerModel / "tokens.txt");
+    int quality = refine_ && refine_available_ ? 0 : 1;
+    if (segmented("quality", &quality, {{"Najdokładniej", refine_available_}, {"Najszybciej", true}})) refine_ = quality == 0;
+    ImGui::PushTextWrapPos(0.0f);
+    if (!refine_available_) {
+        ImGui::TextColored(kYellow, "Dokładny model nie jest pobrany: uruchom pobierz_modele.bat (albo cmake -DMODEL=parakeet -P cmake/download_model.cmake).");
+    } else if (quality == 0) {
+        ImGui::TextColored(kMuted, "Drugi, dokładniejszy model poprawia tekst co ok. 1 s: o połowę mniej błędów, "
+                                   "z interpunkcją.");
+    } else {
+        ImGui::TextColored(kMuted, "Tylko szybki model: mniej pracy procesora, ale więcej pomyłek i bez interpunkcji.");
+    }
+    ImGui::PopTextWrapPos();
+    if (gpu_available_ && quality == 0) {
+        toggle_row("gpu", "Licz na karcie graficznej", "procesor zostaje wolny dla filmu", &gpu_);
+    }
+    ImGui::Dummy(ImVec2{0, gap});
+
+    advanced_settings();
+    ImGui::EndDisabled();
+}
+
+void App::advanced_settings() {
+    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4{0, 0, 0, 0});
+    const bool open = ImGui::CollapsingHeader(label(kIconSettings, "Ustawienia zaawansowane").c_str());
+    ImGui::PopStyleColor();
+    if (!open) return;
+    ImGui::Indent(ImGui::GetStyle().IndentSpacing * 0.4f);
+    const float bw = ImGui::CalcTextSize("Odśwież").x + ImGui::GetStyle().FramePadding.x * 2;
+
     if (source_ < 2) {
+        ImGui::TextColored(kMuted, source_ == 0 ? "Urządzenie odtwarzania" : "Mikrofon");
         const auto& list = source_ == 0 ? playback_ : capture_;
         if (device_ >= static_cast<int>(list.size())) device_ = -1;
-        const std::string preview = device_ < 0 ? "Urządzenie domyślne" : list[static_cast<std::size_t>(device_)].name;
-        ImGui::SetNextItemWidth(-button_w - ImGui::GetStyle().ItemSpacing.x);
+        const std::string preview = device_ < 0 ? "Domyślne (zalecane)" : list[static_cast<std::size_t>(device_)].name;
+        ImGui::SetNextItemWidth(-bw - ImGui::GetStyle().ItemSpacing.x);
         if (ImGui::BeginCombo("##device", preview.c_str())) {
-            if (ImGui::Selectable("Urządzenie domyślne", device_ < 0)) device_ = -1;
+            if (ImGui::Selectable("Domyślne (zalecane)", device_ < 0)) device_ = -1;
             for (const auto& d : list) {
-                const auto label = std::format("{}{}##{}", d.name, d.is_default ? "  (domyślne)" : "", d.index);
-                if (ImGui::Selectable(label.c_str(), device_ == static_cast<int>(d.index))) device_ = static_cast<int>(d.index);
+                const auto item = std::format("{}{}##{}", d.name, d.is_default ? "  (domyślne)" : "", d.index);
+                if (ImGui::Selectable(item.c_str(), device_ == static_cast<int>(d.index))) device_ = static_cast<int>(d.index);
             }
             ImGui::EndCombo();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Odśwież", ImVec2(button_w, 0))) refresh_devices();
+        if (ImGui::Button("Odśwież", ImVec2(bw, 0))) refresh_devices();
         if (!devices_error_.empty()) ImGui::TextColored(kRed, "%s", devices_error_.c_str());
-    } else {
-        ImGui::SetNextItemWidth(-button_w - ImGui::GetStyle().ItemSpacing.x);
-        ImGui::InputTextWithHint("##file", "ścieżka do pliku", &file_path_);
-        ImGui::SameLine();
-        if (ImGui::Button("Wybierz…", ImVec2(button_w, 0))) {
-            if (const auto p = choose_audio_file(hwnd_)) file_path_ = p->string();
-        }
-        ImGui::Checkbox("W tempie odtwarzania", &realtime_);
     }
 
-    ImGui::SeparatorText("Model rozpoznawania");
-    ImGui::SetNextItemWidth(-button_w - ImGui::GetStyle().ItemSpacing.x);
+    ImGui::TextColored(kMuted, "Szybki model (napisy na bieżąco)");
+    ImGui::SetNextItemWidth(-bw - ImGui::GetStyle().ItemSpacing.x);
     const auto current = model_label(std::filesystem::path{model_dir_}.filename().string());
     if (ImGui::BeginCombo("##model", current.c_str())) {
-        for (const auto& [label, path] : models_) {
-            if (ImGui::Selectable(label.c_str(), path == model_dir_)) model_dir_ = path;
+        for (const auto& [name, path] : models_) {
+            if (ImGui::Selectable(name.c_str(), path == model_dir_)) model_dir_ = path;
             ImGui::SetItemTooltip("%s", path.c_str());
         }
         ImGui::EndCombo();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Inny…", ImVec2(button_w, 0))) {
+    if (ImGui::Button("Inny…", ImVec2(bw, 0))) {
         if (const auto p = choose_folder(hwnd_, model_dir_)) {
             model_dir_ = p->string();
             find_models();
         }
     }
-    help_marker("Domyślny (480 ms): dokładniejszy na wyraźnie czytanym tekście. Szybszy (80 ms): słowa pojawiają "
-                "się ok. 0,25 s wcześniej, na swobodnej rozmowie myli się nawet rzadziej, ale zużywa więcej "
-                "procesora. Pobranie szybszego: cmake -DMODEL=fast -P cmake/download_model.cmake");
+    help_marker("480 ms: dokładniejszy na wyraźnie czytanym tekście. 80 ms: słowa ok. 0,25 s wcześniej. "
+                "Porównanie na publicznych zbiorach: eval/results/README.md.");
     check_model();
-    if (model_status_.empty()) {
-        ImGui::TextColored(kGreen, "Model gotowy (angielski, strumieniowy)");
-    } else {
+    if (!model_status_.empty()) {
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextColored(kRed, "%s", model_status_.c_str());
         ImGui::PopTextWrapPos();
     }
 
-    ImGui::SeparatorText("Rozpoznawanie");
-    refine_available_ = std::filesystem::exists(std::filesystem::path{model_dir_}.parent_path() / kRefinerModel / "tokens.txt");
-    ImGui::BeginDisabled(!refine_available_);
-    bool refine = refine_ && refine_available_;
-    if (ImGui::Checkbox("Dokładniejsze napisy (Parakeet)", &refine)) refine_ = refine;
-    ImGui::EndDisabled();
-    help_marker("Drugie przejście jak w pracy dyplomowej: mowa jest rozpoznawana jeszcze raz dokładniejszym "
-                "modelem Parakeet Ultra (NVIDIA Parakeet dotrenowany przez Moondream). Zdanie w trakcie jest "
-                "poprawiane co ok. 1 s, zakończone – w całości po pauzie; najnowsze słowa dopisuje szybki model. "
-                "Błędów prawie o połowę mniej (zebrania AMI: 13 zamiast 26 %), z interpunkcją i wielkimi literami. "
-                "Model ok. 490 MB: cmake -DMODEL=parakeet -P cmake/download_model.cmake");
-    if (!refine_available_) ImGui::TextColored(kYellow, "Brak modelu Parakeet (zob. „?”)");
-    ImGui::BeginDisabled(!refine_available_ || !gpu_available_);
-    bool gpu = gpu_ && gpu_available_;
-    if (ImGui::Checkbox("Karta graficzna (DirectML)", &gpu)) gpu_ = gpu;
-    ImGui::EndDisabled();
-    help_marker(gpu_available_
-                    ? "Drugie przejście (Parakeet) liczone na karcie graficznej: procesor zostaje wolny dla filmu, "
-                      "poprawki pojawiają się szybciej. Działa z kartami AMD, NVIDIA i Intel (DirectML)."
-                    : "Ta wersja programu jest zbudowana z sherpa-onnx bez DirectML, więc liczy tylko procesor. "
-                      "Wersję z kartą graficzną buduje się według README (sekcja „Karta graficzna”).");
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.55f);
+    const float sw = ImGui::GetContentRegionAvail().x * 0.5f;
+    ImGui::SetNextItemWidth(sw);
     ImGui::SliderFloat("Pauza kończąca zdanie", &pause_, 0.2f, 2.0f, "%.1f s");
-    help_marker("Po tylu sekundach ciszy zdanie uznaje się za zakończone. Krócej: zdania szybciej się "
-                "zamykają, ale częściej są dzielone w połowie.");
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.55f);
+    help_marker("Po tylu sekundach ciszy zdanie uznaje się za zakończone.");
+    ImGui::SetNextItemWidth(sw);
     ImGui::SliderInt("Wątki procesora", &threads_, 1, 8);
     help_marker("Zwykle wystarczą 2. Więcej pomaga tylko na wolnym komputerze.");
-
-    ImGui::SeparatorText("Napisy na ekranie");
-    ImGui::Checkbox("Pokazuj napisy na ekranie", &overlay_);
-    help_marker("Pasek z napisami u dołu ekranu, nad wszystkimi oknami (także nad filmem na pełnym ekranie). "
-                "Mysz przechodzi przez niego, więc film obsługuje się normalnie.");
     ImGui::BeginDisabled(!overlay_);
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.55f);
-    ImGui::SliderInt("Wielkość liter", &font_px_, 16, 96, "%d px");
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.55f);
-    ImGui::SliderInt("Wiersze", &lines_, 1, 4);
+    ImGui::SetNextItemWidth(sw);
+    ImGui::SliderInt("Wielkość napisów", &font_px_, 16, 96, "%d px");
+    ImGui::SetNextItemWidth(sw);
+    ImGui::SliderInt("Wiersze napisów", &lines_, 1, 4);
     ImGui::EndDisabled();
+    ImGui::Unindent(ImGui::GetStyle().IndentSpacing * 0.4f);
+}
 
-    ImGui::EndDisabled();
-
-    ImGui::Dummy(ImVec2(0, ImGui::GetStyle().ItemSpacing.y * 2));
-    const ImVec2 big{-FLT_MIN, ImGui::GetFrameHeight() * 1.8f};
+void App::start_button() {
+    // pod przewijanymi ustawieniami, zawsze widoczny
+    const float h = ImGui::GetFrameHeight() * 2.0f;
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ImGui::GetStyle().ItemSpacing.y * 0.5f);
     const auto state = engine_.read([](const EngineView& v) { return v.state; });
+    const bool busy = engine_.busy();
+    ImGui::PushFont(fonts_.bold, ImGui::GetStyle().FontSizeBase * 1.15f);
+    const ImVec2 size{-FLT_MIN, h};
     if (!busy) {
         ImGui::BeginDisabled(!model_status_.empty());
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.52f, 0.30f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.24f, 0.62f, 0.36f, 1.0f));
-        if (ImGui::Button("Start", big)) start();
-        ImGui::PopStyleColor(2);
+        ImGui::PushStyleColor(ImGuiCol_Button, kGreen);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, mix(kGreen, ImVec4{1, 1, 1, 1}, 0.12f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, mix(kGreen, ImVec4{0, 0, 0, 1}, 0.15f));
+        if (ImGui::Button(label(kIconPlay, "Rozpocznij").c_str(), size)) start();
+        ImGui::PopStyleColor(3);
+        ImGui::EndDisabled();
+    } else if (state == EngineState::loading) {
+        ImGui::BeginDisabled();
+        ImGui::Button("Wczytywanie modeli…", size);
         ImGui::EndDisabled();
     } else {
         ImGui::BeginDisabled(state == EngineState::finishing);
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.60f, 0.22f, 0.22f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.72f, 0.28f, 0.28f, 1.0f));
-        if (ImGui::Button("Stop", big)) engine_.request_stop();
-        ImGui::PopStyleColor(2);
+        ImGui::PushStyleColor(ImGuiCol_Button, kRed);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, mix(kRed, ImVec4{1, 1, 1, 1}, 0.12f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, mix(kRed, ImVec4{0, 0, 0, 1}, 0.15f));
+        if (ImGui::Button(label(kIconStop, "Zatrzymaj").c_str(), size)) engine_.request_stop();
+        ImGui::PopStyleColor(3);
         ImGui::EndDisabled();
     }
+    ImGui::PopFont();
 }
 
 void App::transcript_panel() {
-    if (ImGui::Button("Zapisz napisy…")) save_subtitles();
+    // pasek: tytuł, stan „Słucham…”, działania
+    const auto [state, source] = engine_.read([](const EngineView& v) { return std::pair{v.state, v.source_name}; });
+    ImGui::PushFont(fonts_.bold, ImGui::GetStyle().FontSizeBase * 1.15f);
+    ImGui::TextUnformatted("Napisy");
+    ImGui::PopFont();
+    if (state == EngineState::running) {
+        ImGui::SameLine(0, ImGui::GetFontSize());
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float r = ImGui::GetFontSize() * 0.28f;
+        const float pulse = 0.55f + 0.45f * std::sin(static_cast<float>(ImGui::GetTime()) * 4.0f);
+        ImGui::GetWindowDrawList()->AddCircleFilled(p + ImVec2{r, ImGui::GetTextLineHeight() * 0.55f}, r,
+                                                    ImGui::GetColorU32(with_alpha(kRed, pulse)));
+        ImGui::Dummy(ImVec2{r * 2, ImGui::GetTextLineHeight()});
+        ImGui::SameLine();
+        ImGui::TextColored(kMuted, "Słucham: %s", source.c_str());
+    }
+    const auto save = label(kIconSave, "Zapisz");
+    const auto copy = label(kIconCopy, "Kopiuj");
+    const auto clear = label(kIconClear, "Wyczyść");
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const float bw = ImGui::CalcTextSize(save.c_str()).x + ImGui::CalcTextSize(copy.c_str()).x + ImGui::CalcTextSize(clear.c_str()).x +
+                     st.FramePadding.x * 6 + st.ItemSpacing.x * 2;
+    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - bw);
+    if (tool_button(kIconSave, "Zapisz")) save_subtitles();
+    ImGui::SetItemTooltip("Zapisz napisy jako SRT, WebVTT albo tekst (Ctrl+S)");
     ImGui::SameLine();
-    if (ImGui::Button("Kopiuj tekst")) copy_text();
+    if (tool_button(kIconCopy, "Kopiuj")) copy_text();
+    ImGui::SetItemTooltip("Kopiuj cały tekst do schowka");
     ImGui::SameLine();
-    if (ImGui::Button("Wyczyść")) {
+    if (tool_button(kIconClear, "Wyczyść")) {
         engine_.clear();
         notice_.clear();
     }
-    if (!notice_.empty()) {
-        ImGui::SameLine();
-        ImGui::TextColored(kGray, "%s", notice_.c_str());
-    }
+    if (!notice_.empty()) ImGui::TextColored(kAccent, "%s", notice_.c_str());
     ImGui::Separator();
 
-    ImGui::BeginChild("lines");
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.3f);  // tekst większy niż reszta okna
+    ImGui::BeginChild("lines", ImVec2{0, 0}, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    const float kTextSize = ImGui::GetStyle().FontSizeBase * 1.3f;  // tekst większy niż reszta okna
+    ImGui::PushFont(fonts_.regular, kTextSize);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{st.ItemSpacing.x, st.ItemSpacing.y * 1.3f});
     const auto version = engine_.read([&](const EngineView& v) {
         if (v.lines.empty() && v.partial.empty()) {
-            ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextColored(kGray, "Wybierz źródło dźwięku i naciśnij Start. Rozpoznany tekst pojawi się tutaj: "
-                                      "szary – zdanie w trakcie, biały – zdanie zakończone.");
-            ImGui::PopTextWrapPos();
+            empty_state();
+            return v.version;
         }
-        for (const auto& line : v.lines) {
-            ImGui::TextColored(kBlue, "%s", line.words.front().start.clock().c_str());
-            ImGui::SameLine();
-            ImGui::TextWrapped("%s", line.text.c_str());
+        if (ImGui::BeginTable("text", 2, ImGuiTableFlags_None)) {
+            ImGui::TableSetupColumn("czas", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("00:00:00").x);
+            ImGui::TableSetupColumn("tekst", ImGuiTableColumnFlags_WidthStretch);
+            for (const auto& line : v.lines) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::PushFont(nullptr, kTextSize * 0.72f);
+                ImGui::TextColored(kMuted, "%s", line.words.front().start.clock().c_str());
+                ImGui::PopFont();
+                ImGui::TableNextColumn();
+                ImGui::TextWrapped("%s", line.text.c_str());
+            }
+            if (v.partial != live_text_) {
+                live_text_ = v.partial;
+                update_words(live_words_, live_text_, SteadyClock::now());
+            }
+            if (!live_words_.empty()) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::PushFont(nullptr, kTextSize * 0.72f);
+                ImGui::TextColored(kAccent, "teraz");
+                ImGui::PopFont();
+                ImGui::TableNextColumn();
+                karaoke_line(live_words_);
+            }
+            ImGui::EndTable();
         }
-        if (v.partial != live_text_) {
-            live_text_ = v.partial;
-            update_words(live_words_, live_text_, SteadyClock::now());
-        }
-        if (!live_words_.empty()) karaoke_line(live_words_);
         return v.version;
     });
     // nowy tekst: przewiń na dół, jeśli użytkownik nie przewinął w górę
@@ -365,8 +649,29 @@ void App::transcript_panel() {
         if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 60.0f * scale_) ImGui::SetScrollHereY(1.0f);
         seen_version_ = version;
     }
+    ImGui::PopStyleVar();
     ImGui::PopFont();
     ImGui::EndChild();
+}
+
+void App::empty_state() {
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    const float block = ImGui::GetTextLineHeightWithSpacing() * 7.0f;
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(0.0f, (avail.y - block) * 0.4f));
+    auto centered = [&](ImFont* font, float size, ImVec4 color, const char* text) {
+        ImGui::PushFont(font, size);
+        const float w = ImGui::CalcTextSize(text).x;
+        ImGui::SetCursorPosX(std::max(0.0f, (avail.x - w) * 0.5f));
+        ImGui::TextColored(color, "%s", text);
+        ImGui::PopFont();
+    };
+    const float base = ImGui::GetStyle().FontSizeBase;
+    centered(fonts_.regular, base * 3.2f, with_alpha(kAccent, 0.8f), kIconScreen);
+    centered(fonts_.bold, base * 1.35f, kText, "Tu pojawią się napisy");
+    ImGui::Dummy(ImVec2{0, base * 0.3f});
+    centered(fonts_.regular, base, kMuted, "1.  Wybierz po lewej, skąd jest dźwięk");
+    centered(fonts_.regular, base, kMuted, "2.  Naciśnij „Rozpocznij”");
+    centered(fonts_.regular, base, kMuted, "3.  Włącz film albo zacznij mówić – po angielsku");
 }
 
 void App::status_bar() {
@@ -378,13 +683,13 @@ void App::status_bar() {
         ImGui::Dummy(ImVec2(r * 2, ImGui::GetFrameHeight()));
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
-        const char* idle = "Gotowy. Wybierz źródło i naciśnij Start (pomoc: F1)";
+        const char* idle = "Gotowy. Wybierz, skąd jest dźwięk, i naciśnij „Rozpocznij”.";
         ImGui::TextUnformatted(v.state == EngineState::idle ? idle : v.message.c_str());
         if (v.state == EngineState::running || v.state == EngineState::finishing) {
             ImGui::SameLine();
-            auto info = std::format("·  {}  ·  {} dźwięku", v.source_name, v.audio.clock());
+            auto info = std::format("·  {} rozpoznanego dźwięku", v.audio.clock());
             if (!v.duration) info += std::format("  ·  opóźnienie {:.1f} s", v.lag.count());
-            ImGui::TextColored(kGray, "%s", info.c_str());
+            ImGui::TextColored(kMuted, "%s", info.c_str());
             if (v.duration && v.duration->count() > 0) {
                 ImGui::SameLine();
                 const auto fraction = static_cast<float>(v.audio.seconds() / v.duration->count());
@@ -396,6 +701,10 @@ void App::status_bar() {
             ImGui::TextColored(kYellow, "zgubiono %.1f s dźwięku (spróbuj więcej wątków)",
                                static_cast<double>(v.dropped) / kSampleRate);
         }
+        const char* keys = "F1 pomoc  ·  Ctrl+S zapis";
+        const float kw = ImGui::CalcTextSize(keys).x;
+        ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - kw));
+        ImGui::TextColored(kMuted, "%s", keys);
     });
 }
 
@@ -409,7 +718,7 @@ void App::start() {
         case 1: cfg.input = MicrophoneInput{device}; break;
         default:
             if (file_path_.empty()) {
-                notice_ = "Wybierz plik audio";
+                notice_ = "Wybierz plik z nagraniem";
                 return;
             }
             cfg.input = FileInput{file_path_, realtime_};
@@ -422,6 +731,7 @@ void App::start() {
     cfg.gpu = gpu_ && gpu_available_;
     cfg.overlay_options = {font_px_, lines_, std::chrono::milliseconds{4000}};
     notice_.clear();
+    save_settings();
     engine_.start(std::move(cfg));
 }
 
@@ -441,7 +751,7 @@ void App::save_subtitles() {
         return;
     }
     std::visit([&](const auto& f) { write_all(out, f, cues); }, *format);
-    notice_ = std::format("Zapisano {} napisów: {}", text::plural(static_cast<long long>(cues.size()), "blok", "bloki", "bloków"),
+    notice_ = std::format("Zapisano {}: {}", text::plural(static_cast<long long>(cues.size()), "blok", "bloki", "bloków"),
                           path->filename().string());
 }
 
@@ -452,7 +762,7 @@ void App::copy_text() {
         return s;
     });
     ImGui::SetClipboardText(all.c_str());
-    notice_ = all.empty() ? "Brak tekstu" : "Skopiowano do schowka";
+    notice_ = all.empty() ? "Nie ma jeszcze tekstu" : "Skopiowano do schowka";
 }
 
 // ── pomoc ────────────────────────────────────────────────────────────────────
@@ -463,32 +773,32 @@ void App::help_window() {
     ImGui::SetNextWindowBgAlpha(1.0f);
     if (ImGui::Begin("Jak używać LiveSubs", &show_help_)) {
         ImGui::PushTextWrapPos(0.0f);
-        ImGui::SeparatorText("Co robi program");
+        auto section = [&](const char* title) {
+            ImGui::Dummy(ImVec2{0, 4 * scale_});
+            ImGui::PushFont(fonts_.bold, 0.0f);
+            ImGui::TextColored(kAccent, "%s", title);
+            ImGui::PopFont();
+        };
+        section("Co robi program");
         ImGui::TextUnformatted(
             "LiveSubs na bieżąco zamienia angielską mowę na napisy. Rozpoznawanie działa na tym komputerze, "
-            "bez internetu: szybki model NVIDIA FastConformer wypisuje słowa od razu, a dokładniejszy Parakeet Ultra "
-            "poprawia je co ok. 1 s (biblioteka sherpa-onnx).");
-        ImGui::SeparatorText("Krok po kroku");
-        bullet("Wybierz źródło dźwięku: dźwięk komputera (np. film na YouTube), mikrofon albo plik.");
-        bullet("Naciśnij Start. Model wczytuje się ok. 1 s, potem tekst pojawia się po prawej.");
-        bullet("Szary wiersz to zdanie w trakcie: jest poprawiane, dopóki mówca nie zrobi pauzy. "
-                          "Białe wiersze to zdania zakończone, z czasem od początku nagrania.");
-        bullet("„Pokazuj napisy na ekranie” daje pasek z napisami nad filmem, także na pełnym ekranie.");
-        bullet("Stop kończy rozpoznawanie (ostatnie zdanie zostaje domknięte).");
-        bullet("Zapisz napisy (Ctrl+S) zapisuje cały tekst jako SRT, WebVTT albo TXT. "
-                          "Plik SRT można dołączyć do filmu np. w VLC (Napisy → Dodaj plik napisów).");
-        ImGui::SeparatorText("Gdy coś nie działa");
-        bullet("„nie ma katalogu modelu”: pobierz model poleceniem "
-                          "cmake -P cmake/download_model.cmake w katalogu projektu albo wskaż katalog przyciskiem Zmień….");
-        bullet("Brak tekstu przy „dźwięku komputera”: wybierz urządzenie, na którym naprawdę gra dźwięk "
-                          "(lista urządzeń, przycisk Odśwież po podłączeniu słuchawek).");
-        bullet("Napisy się spóźniają lub gubi się dźwięk: zwiększ liczbę wątków, włącz „Karta graficzna” "
-                          "(wersja z build_gpu.bat) albo wyłącz „Dokładniejsze napisy”.");
-        ImGui::SeparatorText("Ograniczenia");
-        ImGui::TextUnformatted("Tylko język angielski. Interpunkcję wstawia tylko Parakeet (najnowsze słowa są bez niej). "
-                               "Napisy pojawiają się ok. 0,5–1 s po wypowiedzeniu słów (model musi usłyszeć "
-                               "kawałek dalej).");
-        ImGui::SeparatorText("Skróty");
+            "bez internetu: szybki model wypisuje słowa od razu, a dokładniejszy poprawia je co ok. 1 s.");
+        section("Krok po kroku");
+        bullet("Wybierz, skąd jest dźwięk: dźwięk komputera (np. film na YouTube), mikrofon albo plik.");
+        bullet("Zostaw „Nad filmem” włączone, jeśli napisy mają być widoczne na filmie (także na pełnym ekranie).");
+        bullet("Naciśnij „Rozpocznij” i włącz film. Szary wiersz z żółtymi słowami to zdanie w trakcie; "
+               "po pauzie staje się zwykłym wierszem z czasem.");
+        bullet("„Zatrzymaj” kończy (ostatnie zdanie zostaje domknięte). „Zapisz” (Ctrl+S) zapisuje napisy jako "
+               "SRT, WebVTT albo TXT; SRT można dołączyć do filmu np. w VLC.");
+        section("Gdy coś nie działa");
+        bullet("Brak tekstu przy „dźwięku komputera”: w ustawieniach zaawansowanych wybierz urządzenie, na którym "
+               "naprawdę gra dźwięk (przycisk Odśwież po podłączeniu słuchawek).");
+        bullet("„nie ma katalogu modelu”: pobierz modele (README, „Budowanie”) albo wskaż katalog przyciskiem „Inny…”.");
+        bullet("Napisy się spóźniają: włącz „Licz na karcie graficznej” albo wybierz „Najszybciej”.");
+        section("Ograniczenia");
+        ImGui::TextUnformatted("Tylko język angielski. Napisy pojawiają się ok. 0,5–1 s po wypowiedzeniu słów "
+                               "(model musi usłyszeć kawałek dalej).");
+        section("Skróty");
         ImGui::TextUnformatted("F1 – ta pomoc,  Ctrl+S – zapis napisów,  Alt+F4 – zakończenie.");
         ImGui::PopTextWrapPos();
     }
@@ -497,14 +807,19 @@ void App::help_window() {
 
 void App::about_window() {
     if (!show_about_) return;
-    ImGui::SetNextWindowSize(ImVec2(600 * scale_, 470 * scale_), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(620 * scale_, 480 * scale_), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowBgAlpha(1.0f);
     if (ImGui::Begin("O programie", &show_about_)) {
         ImGui::PushTextWrapPos(0.0f);
+        ImGui::PushFont(fonts_.bold, ImGui::GetStyle().FontSizeBase * 1.3f);
         ImGui::Text("%s %s", kProjectName.data(), kVersion.data());
-        ImGui::TextUnformatted("Napisy na żywo do angielskiej mowy. Projekt na zajęcia z Programowania "
-                               "zaawansowanego w C++; wstęp do pracy dyplomowej o filtrowaniu szkodliwych treści.");
-        ImGui::SeparatorText("Biblioteki i modele");
+        ImGui::PopFont();
+        ImGui::TextColored(kMuted, "Napisy na żywo do angielskiej mowy. Projekt na zajęcia z Programowania "
+                                   "zaawansowanego w C++.");
+        ImGui::Dummy(ImVec2{0, 6 * scale_});
+        ImGui::PushFont(fonts_.bold, 0.0f);
+        ImGui::TextUnformatted("Biblioteki i modele");
+        ImGui::PopFont();
         if (ImGui::BeginTable("libs", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
             const char* rows[][2] = {
                 {"sherpa-onnx 2.0.3 + ONNX Runtime", "Apache-2.0 / MIT"},
@@ -515,17 +830,21 @@ void App::about_window() {
                 {"Dear ImGui 1.92.9b", "MIT"},
                 {"Boost.Program_options, Boost.Lockfree", "BSL-1.0"},
                 {"Catch2 (testy)", "BSL-1.0"},
+                {"ikony: Segoe MDL2 Assets (czcionka systemu Windows)", "Microsoft"},
             };
             for (const auto& [name, licence] : rows) {
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
                 ImGui::TextUnformatted(name);
                 ImGui::TableNextColumn();
-                ImGui::TextUnformatted(licence);
+                ImGui::TextColored(kMuted, "%s", licence);
             }
             ImGui::EndTable();
         }
-        ImGui::SeparatorText("Wykorzystanie AI");
+        ImGui::Dummy(ImVec2{0, 6 * scale_});
+        ImGui::PushFont(fonts_.bold, 0.0f);
+        ImGui::TextUnformatted("Wykorzystanie AI");
+        ImGui::PopFont();
         ImGui::TextUnformatted("Kod powstał z pomocą asystenta programistycznego Claude Code (Anthropic); "
                                "autor określił wymagania, przejrzał i przetestował program. Szczegóły: README.md.");
         ImGui::PopTextWrapPos();

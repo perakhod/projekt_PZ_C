@@ -1,0 +1,27 @@
+LiveSubs @VERSION@ – napisy na żywo do angielskiej mowy
+=======================================================
+
+Program zamienia angielską mowę na napisy: z dźwięku komputera (np. filmu na
+YouTube), z mikrofonu albo z pliku. Działa bez internetu, na tym komputerze.
+
+Wymagania: Windows 10 (1803+) lub 11, 64-bitowy. Nic nie trzeba instalować.
+
+Pierwsze uruchomienie
+---------------------
+1. Rozpakuj cały folder (np. na Pulpit).
+2. Uruchom  pobierz_modele.bat  (raz; pobiera modele rozpoznawania mowy
+   do folderu models\, ok. 700 MB@GPU_SIZE@).
+3. Uruchom  livesubs-gui.exe , wybierz, skąd jest dźwięk, i naciśnij
+   „Rozpocznij”. Pomoc w programie: F1.
+
+Wersja konsolowa
+----------------
+  livesubs.exe -h                     wszystkie opcje
+  livesubs.exe --overlay              napisy nad filmem (dźwięk komputera)
+  livesubs.exe -i nagranie.mp3 -o napisy.srt
+@GPU_NOTE@
+Kod źródłowy, opis i wyniki pomiarów: https://github.com/perakhod/projekt_PZ_C
+
+Licencje: folder licencje\. Modele (pobierane osobno): NVIDIA FastConformer
+i Parakeet – CC BY 4.0 (NVIDIA), Parakeet Ultra – CC BY 4.0 (Moondream),
+konwersja do ONNX: projekt k2-fsa/sherpa-onnx.

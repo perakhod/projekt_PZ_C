@@ -1,0 +1,17 @@
+Modele rozpoznawania mowy w tym folderze (format ONNX, konwersja: projekt
+k2-fsa/sherpa-onnx, https://github.com/k2-fsa/sherpa-onnx, Apache-2.0):
+
+* sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8
+  NVIDIA FastConformer (streaming, 480 ms), autor: NVIDIA, licencja CC BY 4.0
+  https://huggingface.co/nvidia/stt_en_fastconformer_hybrid_large_streaming_multi
+
+* sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8
+  Parakeet Ultra, autor: Moondream (na bazie NVIDIA Parakeet TDT 0.6B v3),
+  licencja CC BY 4.0, https://huggingface.co/matenek/parakeet-ultra
+
+* sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16 (paczka dla karty graficznej)
+  NVIDIA Parakeet TDT 0.6B v2, autor: NVIDIA, licencja CC BY 4.0
+  https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2
+
+Licencja CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+Modele rozpowszechniane bez zmian (tylko spakowane do zip).

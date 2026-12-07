@@ -110,7 +110,7 @@ void Engine::work(std::stop_token stop, EngineConfig config) {
         update([](EngineView& v) { v.message = "Wczytywanie modelu drugiego przejścia…"; });
         auto rf = ModelFiles::find(refiner_dir(config.model_dir.parent_path(), config.gpu));
         if (!rf) return fail("brak modelu drugiego przejścia (Parakeet): pobierz go poleceniem "
-                             "cmake -DMODEL=parakeet -P cmake/download_model.cmake albo wyłącz „Dokładniejsze napisy”");
+                             "pobierz_modele.bat albo cmake -DMODEL=parakeet -P cmake/download_model.cmake, albo wybierz „Najszybciej”");
         auto created = Refiner::create(*rf, config.threads, config.gpu ? "directml" : "cpu");
         if (!created) return fail(created.error());
         refiner.emplace(std::move(*created));

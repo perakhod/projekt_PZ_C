@@ -1,6 +1,10 @@
 #pragma once
-// Okno LiveSubs (Dear ImGui): ustawienia po lewej, tekst po prawej, pasek
-// stanu na dole, menu „Pomoc” z instrukcją i informacją o programie.
+// Okno LiveSubs (Dear ImGui). Po lewej trzy proste kroki (skąd dźwięk, czy
+// pokazywać napisy nad filmem, dokładnie czy szybko) i duży przycisk
+// „Rozpocznij”; szczegóły (urządzenie, model, pauza, wątki) schowane w
+// „Ustawieniach zaawansowanych”. Po prawej tekst jak w dokumencie: duże
+// litery, czas z boku, zdanie w trakcie w stylu karaoke. Ustawienia są
+// zapamiętywane między uruchomieniami (%APPDATA%\LiveSubs\settings.ini).
 
 #include <cstddef>
 #include <filesystem>
@@ -17,7 +21,15 @@
 #include "engine.hpp"
 #include "refiner.hpp"
 
+struct ImFont;
+
 namespace livesubs::gui {
+
+/** Czcionki okna: zwykła i półgruba (nagłówki, przyciski), obie ze znakami ikon. */
+struct Fonts {
+    ImFont* regular = nullptr;
+    ImFont* bold = nullptr;
+};
 
 /** Czytelna nazwa modelu z nazwy katalogu. */
 std::string model_label(std::string_view dir_name);
@@ -25,15 +37,21 @@ std::string model_label(std::string_view dir_name);
 class App {
 public:
     /** start_file: plik podany przy uruchomieniu (wiersz poleceń, upuszczony na ikonę): od razu rozpoznawany. */
-    App(HWND hwnd, float scale, std::optional<std::filesystem::path> start_file = std::nullopt);
+    App(HWND hwnd, float scale, Fonts fonts, std::optional<std::filesystem::path> start_file = std::nullopt);
+    ~App();
+    App(const App&) = delete;
+    App& operator=(const App&) = delete;
 
     /** Jedna klatka interfejsu (wołane w pętli okna). */
     void frame();
 
 private:
-    void menu_bar();
+    void header();
     void settings_panel();
+    void advanced_settings();
+    void start_button();
     void transcript_panel();
+    void empty_state();
     void status_bar();
     void help_window();
     void about_window();
@@ -44,9 +62,12 @@ private:
     void refresh_devices();
     void check_model();
     void find_models();
+    void load_settings();
+    void save_settings() const;
 
     HWND hwnd_;
     float scale_;
+    Fonts fonts_;
     Engine engine_;
 
     // ustawienia
@@ -62,7 +83,7 @@ private:
     std::string model_status_;   // pusty = model jest
     float pause_ = 0.6f;
     int threads_ = 2;
-    bool overlay_ = false;
+    bool overlay_ = true;
     bool refine_ = true;
     bool refine_available_ = false;
     bool gpu_ = true;

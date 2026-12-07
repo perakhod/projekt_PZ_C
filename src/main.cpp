@@ -103,7 +103,7 @@ int run_program(const Options& o) {
         const auto dir = o.refine_model.value_or(refiner_dir(model_dir.parent_path(), o.gpu));
         if (auto rf = ModelFiles::find(dir); !rf) {
             log::warn("bez drugiego przejścia (więcej błędów): brak modelu ", dir.string(),
-                      "; pobierz: cmake -DMODEL=parakeet -P cmake/download_model.cmake");
+                      "; pobierz: pobierz_modele.bat (gotowa paczka) albo cmake -DMODEL=parakeet -P cmake/download_model.cmake");
         } else {
             const auto start = Clock::now();
             auto created = Refiner::create(*rf, o.threads, provider);
