@@ -118,7 +118,7 @@ też krótkie „yeah”, „okay”) jest rozpoznane jeszcze raz.
 | `src/main.cpp`, `src/cli.*`, `src/terminal.*` | wersja konsolowa, opcje (Boost.Program_options), wyświetlanie w konsoli |
 | `src/gui/` | wersja okienkowa: okno (Dear ImGui, Direct3D 11), rozpoznawanie w osobnym wątku |
 | `src/pipeline.hpp`, `src/session.hpp` | wspólne: pętla źródło → rozpoznawanie → odbiorcy, jedno albo dwa przejścia |
-| `src/audio.*`, `src/sample_queue.hpp` | źródła dźwięku, kolejka bez blokad (Boost.Lockfree) |
+| `src/audio.*`, `src/sample_queue.hpp`, `src/auto_gain.hpp` | źródła dźwięku, kolejka bez blokad (Boost.Lockfree), wzmocnienie cichego dźwięku komputera (głośniki laptopa ściszone suwakiem) |
 | `src/recognizer.*`, `src/two_pass.hpp` | rozpoznawanie (sherpa-onnx, RAII), drugie przejście |
 | `src/subtitles.*`, `src/timecode.*`, `src/text.*` | napisy SRT / VTT / TXT, czas, tekst |
 | `src/captions.*`, `src/overlay*` | napisy nad filmem: układ roll-up z karaoke, okno Direct2D |
@@ -130,24 +130,19 @@ też krótkie „yeah”, „okay”) jest rozpoznane jeszcze raz.
 | **Koncepty** | Główna pętla programu działa z dowolnym źródłem dźwięku (plik, mikrofon, dźwięk komputera), z jednym albo dwoma przejściami rozpoznawania i z dowolnym odbiorcą tekstu (konsola, okno, napisy nad filmem, plik). Koncepty opisują, co każdy z nich musi umieć, a kompilator to sprawdza. Dzięki temu w testach zamiast prawdziwego modelu działa prosta atrapa. | `pipeline.hpp`, `audio.hpp`, `two_pass.hpp`, `subtitles.hpp` |
 | **std::expected** | Gdy coś się nie uda (brak pliku, modelu, urządzenia, zła opcja), funkcja zwraca zrozumiały komunikat zamiast rzucać wyjątek; program pokazuje go użytkownikowi. | `cli.hpp`, `audio.hpp`, `recognizer.hpp` |
 | **std::variant** | Wartość, która jest jedną z kilku rzeczy: źródło to dźwięk komputera, mikrofon *albo* plik; zdarzenie to zdanie w trakcie *albo* zakończone; format to SRT, VTT *albo* tekst. `std::visit` obsługuje każdą możliwość, a kompilator pilnuje, żeby żadnej nie pominąć. | `audio.hpp`, `recognizer.hpp`, `subtitles.hpp` |
-| **std::chrono** | Czas napisów `00:01:02,500`, odtwarzanie pliku w tempie mowy, animacje napisów nad filmem. Jednostki (ms, s) pilnuje kompilator, więc nie da się ich pomylić. | `timecode.*`, `audio.cpp`, `overlay_win32.cpp` |
-| **Szablony wariadyczne i wyrażenia złożenia** | Jedna funkcja przyjmuje dowolną liczbę odbiorców i wysyła tekst wszystkim naraz – np. na ekran i do pliku jednocześnie. Tak samo `log::info(…)` skleja komunikat z dowolnych części. | `pipeline.hpp`, `log.hpp` |
-| **Lambdy generyczne i `if constexpr`** | Ten sam kod obsługuje plik i urządzenie, jedno i dwa przejścia; różnice (pasek postępu tylko dla pliku, ostrzeżenie o zgubionym dźwięku tylko dla urządzenia) wybiera kompilator. | `session.hpp`, `main.cpp`, `gui/engine.cpp` |
-| **Doskonałe przekazywanie** | Argumenty przechodzą przez funkcje pomocnicze bez zbędnych kopii. | `recognizer.hpp`, `session.hpp`, `log.hpp` |
-| **Cechy typów (RAII dla biblioteki w C)** | sherpa-onnx ma interfejs w C: każdą rzecz trzeba ręcznie zwolnić. `make_handle` sam rozpoznaje typ z funkcji tworzącej i pakuje go w `unique_ptr`, który zwalnia zasób automatycznie – bez wycieków. | `recognizer.hpp` |
-| **Literał `consteval`** | Czas można zapisać w kodzie jako `"00:01:02,500"_tc`; błędny zapis to błąd kompilacji, a nie programu. | `timecode.hpp` |
 | **Zakresy (ranges)** | Tekst z modelu dzielony na słowa jednym łańcuchem operacji; napisy nad filmem porównują stary i nowy tekst, żeby nie przerysowywać słów, które już stoją. | `text.cpp`, `captions.cpp` |
 | **`operator<=>`** | Porównywanie czasu, słów i bloków napisów jedną linijką. | `timecode.hpp`, `subtitles.hpp` |
 | **Wątki** | Rozpoznawanie działa w osobnym wątku, więc okno nie zamarza; przycisk „Zatrzymaj” kończy je bezpiecznie (`std::jthread`, `std::stop_token`). | `gui/engine.cpp`, `overlay_win32.cpp` |
 
 ## Testy
 
-21 testów (Catch2) w `tests/`, po kilka na każdą część programu:
+23 testy (Catch2) w `tests/`, po kilka na każdą część programu:
 
 * **czas i tekst** – literał `_tc` sprawdzany przy kompilacji, formatowanie czasu, podział na słowa, wielkie litery;
 * **napisy** – słowa z tokenów modelu, długość bloków, zapis SRT / WebVTT / TXT;
 * **opcje** – wartości domyślne, czytelny błąd przy złej opcji;
 * **kolejka dźwięku** – kolejność próbek, dwa wątki naraz;
+* **wzmocnienie dźwięku komputera** – cicha mowa podniesiona, głośna bez zmian, bez przesterowania po ciszy;
 * **RAII** – uchwyt z biblioteki C zwolniony dokładnie raz;
 * **napisy nad filmem** – słowa nie przeskakują, pełny wiersz odjeżdża w górę;
 * **pętla programu i drugie przejście** – z atrapami modeli: tekst trafia do wszystkich odbiorców, zatrzymanie domyka zdanie, drugi model poprawia zdanie (także na żywo);
@@ -165,10 +160,10 @@ ctest --preset windows-release
 
 ## Wykorzystanie AI
 
-Kod, testy, skrypty CMake i ten plik powstały z pomocą asystenta
-programistycznego **Claude Code** (Anthropic). Autor określił zakres i
-wymagania, przejrzał i uruchomił kod, a wyniki testów sprawdził na własnym
-komputerze. Odpowiedzialność za projekt ponosi autor.
+Asystent programistyczny **Claude Code** (Anthropic) był używany częściowo
+przy pisaniu kodu oraz do przygotowania testów i interfejsu okienkowego.
+Autor określił zakres i wymagania, przejrzał i uruchomił kod, a wyniki testów
+sprawdził na własnym komputerze. Odpowiedzialność za projekt ponosi autor.
 
 ## Licencje
 
