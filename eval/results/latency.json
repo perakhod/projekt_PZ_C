@@ -1,0 +1,17 @@
+{
+ "sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8": {
+  "median_s": 0.9299998092651354,
+  "p90_s": 1.1700000035762788,
+  "words": 2377
+ },
+ "sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8": {
+  "median_s": 0.6100004005432131,
+  "p90_s": 0.7900000381469727,
+  "words": 2412
+ },
+ "sherpa-onnx-streaming-zipformer-en-2023-06-26": {
+  "median_s": 0.8300000000000001,
+  "p90_s": 0.9900000381469729,
+  "words": 2227
+ }
+}

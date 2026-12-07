@@ -6,7 +6,8 @@ Porównanie modeli i ustawień na publicznych zbiorach z ręczną transkrypcją.
     python eval/asr_benchmark.py fetch                 # zbiory -> eval/data (ok. 400 MB, raz)
     python eval/asr_benchmark.py run                   # wszystkie konfiguracje (ok. 2 h)
     python eval/asr_benchmark.py run fc480 ultra       # wybrane konfiguracje
-    python eval/asr_benchmark.py speed                 # sama szybkość: AMI, nic innego nie liczy
+    python eval/asr_benchmark.py latency               # po ilu sekundach słowo jest na ekranie
+    python eval/asr_benchmark.py live                  # procesor w czasie „filmu” (2 min w tempie rzeczywistym)
     python eval/asr_benchmark.py report                # -> eval/results/README.md
 
 Zbiory (kopie w Hugging Face, części testowe; licencje sprawdzone w kartach
@@ -26,9 +27,17 @@ między nimi i podawane programowi livesubs.exe (-i plik), czyli dokładnie tą
 samą drogą co dźwięk z filmu, ze strumieniowym modelem i wykrywaniem końca
 zdania. WER = (podstawienia + usunięcia + wstawienia) / słowa transkrypcji,
 po normalizacji Whisper (whisper-normalizer, MIT; ta sama co w Open ASR
-Leaderboard: liczby, pisownia, „uh”, „mm” ujednolicone). Szybkość: RTF =
-czas pracy / czas dźwięku (2 wątki procesora), z tego, co program wypisuje
-na końcu.
+Leaderboard: liczby, pisownia, „uh”, „mm” ujednolicone).
+
+Opóźnienie (latency): model strumieniowy dostaje dźwięk po 0,1 s, jak w
+programie; dla każdego słowa: chwila, w której pojawiło się w tekście, minus
+jego prawdziwy początek. Prawdziwy początek podaje Parakeet Ultra, który
+słyszy całą wypowiedź (czas tokenu, −0,03 s). 100 wypowiedzi AMI i 100
+LibriSpeech clean; mediana i 90. percentyl.
+
+Procesor (live): livesubs.exe odtwarza 2 min nagrania zebrania w tempie
+rzeczywistym (--realtime), jak przy filmie; czas procesora procesu / czas
+nagrania = ułamek jednego rdzenia.
 """
 
 import argparse
@@ -81,6 +90,12 @@ CONFIGS = {
     "ultra": ("release", [],
               "FastConformer + Parakeet Ultra (int8), domyślnie"),
 }
+# model strumieniowy, który wypisuje słowa na ekran (drugie przejście tylko poprawia)
+STREAM = {"fc480": "sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8",
+          "fc80": "sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8",
+          "zipformer": "sherpa-onnx-streaming-zipformer-en-2023-06-26"}
+STREAM["v2"] = STREAM["ultra"] = STREAM["fc480"]
+REFERENCE = "sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8"
 
 
 # ── dane ──────────────────────────────────────────────────────────────────
@@ -198,7 +213,7 @@ def align(ref: list[str], hyp: list[str]) -> tuple[int, int, int]:
     return o.substitutions, o.deletions, o.insertions
 
 
-def run_one(config: str, name: str, quiet: bool = False) -> dict:
+def run_one(config: str, name: str) -> dict:
     variant, args, _ = CONFIGS[config]
     exe = snapshot(variant)
     wav = set_wav(name)
@@ -219,7 +234,7 @@ def run_one(config: str, name: str, quiet: bool = False) -> dict:
          "audio_s": audio_s, "work_s": work_s, "rtf": work_s / audio_s if audio_s else None,
          "date": time.strftime("%Y-%m-%d %H:%M")}
     RES.mkdir(parents=True, exist_ok=True)
-    out = RES / ("speed" if quiet else "wer")
+    out = RES / "wer"
     out.mkdir(exist_ok=True)
     (out / f"{config}__{name}.json").write_text(json.dumps(r, indent=1), encoding="utf-8")
     (out / f"{config}__{name}.txt").write_text(p.stdout, encoding="utf-8")
@@ -233,110 +248,150 @@ def pct(x: float) -> str:
     return f"{100 * x:.1f}".replace(".", ",")
 
 
-SHORT = {"fc480": "FastConformer 480 ms", "fc80": "FastConformer 80 ms", "zipformer": "Zipformer",
-         "v2": "+ Parakeet v2", "ultra": "+ Parakeet Ultra\n(domyślnie)"}
+def sec(x: float) -> str:
+    return f"{x:.2f}".replace(".", ",")
 
 
-def chart(configs: list[str], rows: dict, speed: dict) -> bool:
-    """Wykres: średni WER (oś pionowa) i szybkość (oś pozioma) każdej konfiguracji."""
-    try:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-    except ImportError:
-        return False
-    fig, ax = plt.subplots(figsize=(8, 5), dpi=120)
+# ── opóźnienie słów ───────────────────────────────────────────────────────
+
+def onnx(d: Path, part: str) -> str:
+    files = sorted(d.glob(f"{part}*.int8.onnx")) or sorted(d.glob(f"{part}*.onnx"))
+    return str(files[0])
+
+
+def word_starts(tokens: list[str], times: list[float]) -> list[tuple[str, float]]:
+    """Słowa (bez interpunkcji, małe litery) i czas ich pierwszego tokenu."""
+    out: list[tuple[str, float]] = []
+    for tok, t in zip(tokens, times):
+        if tok.startswith((" ", "\u2581")) or not out:
+            out.append(["", t])
+        out[-1][0] += tok.strip(" \u2581")
+    return [(re.sub(r"[^a-z0-9']", "", w.lower()), t) for w, t in out if re.sub(r"[^a-z0-9']", "", w.lower())]
+
+
+def latency() -> None:
+    import difflib
+    import numpy as np
+    import sherpa_onnx
+    ref_dir = ROOT / "models" / REFERENCE
+    offline = sherpa_onnx.OfflineRecognizer.from_transducer(
+        encoder=onnx(ref_dir, "encoder"), decoder=onnx(ref_dir, "decoder"), joiner=onnx(ref_dir, "joiner"),
+        tokens=str(ref_dir / "tokens.txt"), num_threads=2, model_type="nemo_transducer")
+    utts = []
+    for name in ("ami", "librispeech_clean"):
+        for it in items(name)[:100]:
+            x = np.load(DATA / name / "pcm" / f"{it['i']}.npy").astype(np.float32) / 32768.0
+            st = offline.create_stream()
+            st.accept_waveform(16000, x)
+            offline.decode_stream(st)
+            ref = word_starts(list(st.result.tokens), [t - 0.03 for t in st.result.timestamps])
+            if len(ref) >= 2:
+                utts.append((x, ref))
+    out = {}
+    for model in dict.fromkeys(STREAM[c] for c in ("fc480", "fc80", "zipformer")):
+        d = ROOT / "models" / model
+        rec = sherpa_onnx.OnlineRecognizer.from_transducer(
+            tokens=str(d / "tokens.txt"), encoder=onnx(d, "encoder"), decoder=onnx(d, "decoder"),
+            joiner=onnx(d, "joiner"), num_threads=2, sample_rate=16000, feature_dim=80)
+        delays = []
+        for x, ref in utts:
+            st = rec.create_stream()
+            seen: list[float] = []   # chwila pojawienia się słowa nr i
+            x = np.concatenate([x, np.zeros(16000, dtype=np.float32)])
+            for i in range(0, len(x), 1600):
+                st.accept_waveform(16000, x[i:i + 1600])
+                while rec.is_ready(st):
+                    rec.decode_stream(st)
+                n = len(rec.get_result(st).split())
+                seen += [min(i + 1600, len(x)) / 16000] * max(0, n - len(seen))
+            hyp = [re.sub(r"[^a-z0-9']", "", w.lower()) for w in rec.get_result(st).split()]
+            m = difflib.SequenceMatcher(None, [w for w, _ in ref], hyp, autojunk=False)
+            for blk in m.get_matching_blocks():
+                for k in range(blk.size):
+                    if blk.b + k < len(seen):
+                        delays.append(seen[blk.b + k] - ref[blk.a + k][1])
+        delays.sort()
+        out[model] = {"median_s": delays[len(delays) // 2], "p90_s": delays[int(len(delays) * 0.9)], "words": len(delays)}
+        print(model, sec(out[model]["median_s"]), sec(out[model]["p90_s"]), len(delays), flush=True)
+    RES.mkdir(parents=True, exist_ok=True)
+    (RES / "latency.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+
+
+# ── procesor w czasie „filmu” ─────────────────────────────────────────────
+
+def cpu_seconds(handle: int) -> float:
+    """Czas procesora (użytkownik + jądro) zakończonego procesu: GetProcessTimes."""
+    import ctypes
+    from ctypes import wintypes
+    c, e, k, u = (wintypes.FILETIME() for _ in range(4))
+    ctypes.windll.kernel32.GetProcessTimes(handle, ctypes.byref(c), ctypes.byref(e), ctypes.byref(k), ctypes.byref(u))
+    ft = lambda f: ((f.dwHighDateTime << 32) | f.dwLowDateTime) / 1e7
+    return ft(k) + ft(u)
+
+
+def live(configs: list[str]) -> None:
+    import numpy as np
+    clip = DATA / "ami" / "live_2min.wav"
+    if not clip.exists():
+        with wave.open(str(set_wav("ami")), "rb") as w:
+            frames = w.readframes(120 * 16000)
+        with wave.open(str(clip), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(np.frombuffer(frames, dtype=np.int16).tobytes())
+    out = json.loads((RES / "live.json").read_text(encoding="utf-8")) if (RES / "live.json").exists() else {}
     for c in configs:
-        ws = [rows[(c, s)]["wer"] for s in SETS if (c, s) in rows]
-        if len(ws) != len(SETS):
-            continue
-        rs = [rows[(c, s)] for s in SETS]
-        rtf = speed[c]["rtf"] if c in speed else sum(r["work_s"] for r in rs) / sum(r["audio_s"] for r in rs)
-        two = c in ("v2", "ultra")
-        ax.scatter(1 / rtf, 100 * sum(ws) / len(ws), s=110, color="#3b6fd6" if two else "#e0883a",
-                   edgecolor="black", linewidth=0.6, zorder=3)
-        offset = {"v2": (10, 6), "ultra": (10, -16), "zipformer": (-10, -16)}.get(c, (10, 4))
-        ax.annotate(SHORT[c], (1 / rtf, 100 * sum(ws) / len(ws)), textcoords="offset points", xytext=offset,
-                    fontsize=9, ha="right" if offset[0] < 0 else "left")
-    ax.set_xlabel("Szybkość: ile razy szybciej niż czas rzeczywisty (więcej = lepiej)")
-    ax.set_ylabel("Średni WER na 6 zbiorach, % (mniej = lepiej)")
-    ax.set_title("LiveSubs: dokładność i szybkość konfiguracji")
-    ax.grid(True, alpha=0.3, zorder=0)
-    ax.set_ylim(0, 35)
-    ax.set_xlim(left=5, right=31)
-    ax.scatter([], [], color="#e0883a", edgecolor="black", label="jedno przejście (model strumieniowy)")
-    ax.scatter([], [], color="#3b6fd6", edgecolor="black", label="dwa przejścia (+ model dokładny)")
-    ax.legend(loc="lower right", fontsize=9)
-    fig.tight_layout()
-    fig.savefig(RES / "wer_szybkosc.png")
-    plt.close(fig)
-    return True
+        variant, args, _ = CONFIGS[c]
+        p = subprocess.Popen([str(snapshot(variant)), "-i", str(clip), "--realtime", "--no-color", "--threads", "2", *args],
+                             cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                             errors="replace")
+        _, err = p.communicate()
+        cpu = cpu_seconds(int(p._handle))
+        m = re.search(r"Koniec: ([\d.]+) s dźwięku", err)
+        audio = float(m.group(1)) if m else 120.0
+        out[c] = {"cpu_s": round(cpu, 1), "audio_s": audio, "core_share": cpu / audio}
+        print(c, f"{100 * cpu / audio:.0f} % jednego rdzenia", flush=True)
+    (RES / "live.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
 
+
+# ── raport ────────────────────────────────────────────────────────────────
 
 def report() -> None:
     rows = {}
     for f in (RES / "wer").glob("*.json"):
         r = json.loads(f.read_text(encoding="utf-8"))
         rows[(r["config"], r["set"])] = r
-    speed = {}
-    for f in (RES / "speed").glob("*.json"):
-        r = json.loads(f.read_text(encoding="utf-8"))
-        speed[r["config"]] = r
-    configs = [c for c in CONFIGS if any((c, s) in rows for s in SETS)]
+    lat = json.loads((RES / "latency.json").read_text(encoding="utf-8")) if (RES / "latency.json").exists() else {}
+    cpu = json.loads((RES / "live.json").read_text(encoding="utf-8")) if (RES / "live.json").exists() else {}
+    configs = [c for c in CONFIGS if all((c, s) in rows for s in SETS)]
     lines = ["# Wyniki: rozpoznawanie angielskiej mowy", "",
-             "Wygenerowane przez `python eval/asr_benchmark.py report`; opis metody w nagłówku",
-             "`eval/asr_benchmark.py`. WER = odsetek błędnych słów (mniej = lepiej), po normalizacji Whisper.",
-             "Każdy zbiór: 300 wypowiedzi z ręczną transkrypcją, podanych programowi jako jeden plik",
-             "(tą samą drogą co dźwięk z filmu).", "",
-             "## WER według zbioru", "",
-             "| Konfiguracja | " + " | ".join(SETS[s]["label"] for s in SETS) + " | **Średnio** |",
-             "|---|" + "---|" * (len(SETS) + 1)]
-    best = {}
-    for s in SETS:
-        vals = [rows[(c, s)]["wer"] for c in configs if (c, s) in rows]
-        best[s] = min(vals) if vals else None
+             "Wygenerowane przez `python eval/asr_benchmark.py report`; metoda w nagłówku `eval/asr_benchmark.py`.", "",
+             "## Na żywo i dokładność", "",
+             "| Konfiguracja | Słowo na ekranie po (mediana / 90 %) | Procesor w czasie filmu | Błędne słowa (WER, średnio) |",
+             "|---|---|---|---|"]
     for c in configs:
-        cells, ws = [], []
-        for s in SETS:
-            r = rows.get((c, s))
-            if not r:
-                cells.append("–")
-                continue
-            ws.append(r["wer"])
-            cells.append(f"**{pct(r['wer'])} %**" if r["wer"] == best[s] else f"{pct(r['wer'])} %")
-        avg = f"**{pct(sum(ws) / len(ws))} %**" if len(ws) == len(SETS) else "–"
-        lines.append(f"| {CONFIGS[c][2]} | " + " | ".join(cells) + f" | {avg} |")
-    lines += ["", "## Błędy razem i szybkość", "",
-              "| Konfiguracja | Słowa w transkrypcji | Podstawienia | Pominięte | Wstawione | WER razem | RTF (wszystkie zbiory) | RTF (sam pomiar szybkości, AMI) | × szybciej niż czas rzeczywisty |",
-              "|---|---|---|---|---|---|---|---|---|"]
+        w = sum(rows[(c, s)]["wer"] for s in SETS) / len(SETS)
+        l = lat.get(STREAM[c])
+        l_s = f"{sec(l['median_s'])} s / {sec(l['p90_s'])} s" if l else "–"
+        if c in ("v2", "ultra") and l:
+            l_s += " (poprawka do ok. 1 s później)"
+        u = f"{100 * cpu[c]['core_share']:.0f} % jednego rdzenia" if c in cpu else "–"
+        lines.append(f"| {CONFIGS[c][2]} | {l_s} | {u} | {pct(w)} % |")
+    lines += ["", "## WER według zbioru", "",
+              "| Konfiguracja | " + " | ".join(SETS[s]["label"] for s in SETS) + " |",
+              "|---|" + "---|" * len(SETS)]
     for c in configs:
-        rs = [rows[(c, s)] for s in SETS if (c, s) in rows]
-        if not rs:
-            continue
-        ref = sum(r["ref_words"] for r in rs)
-        S, D, I = (sum(r[k] for r in rs) for k in ("sub", "del", "ins"))
-        rtf = sum(r["work_s"] for r in rs) / sum(r["audio_s"] for r in rs)
-        sp = speed.get(c)
-        sp_rtf = f"{sp['rtf']:.3f}".replace(".", ",") if sp else "–"
-        x = f"{1 / sp['rtf']:.0f}×" if sp else f"{1 / rtf:.0f}×"
-        rtf_s = f"{rtf:.3f}".replace(".", ",")
-        lines.append(f"| {CONFIGS[c][2]} | {ref} | {S} | {D} | {I} | {pct((S + D + I) / ref)} % | "
-                     f"{rtf_s} | {sp_rtf} | {x} |")
-    if chart(configs, rows, speed):
-        lines += ["", "![WER i szybkość](wer_szybkosc.png)"]
-    lines += ["", "RTF = czas pracy / czas dźwięku (2 wątki; Ryzen 5 7600X, Radeon RX 7900 GRE). Kolumna",
-              "„wszystkie zbiory” była mierzona razem z innymi zadaniami na komputerze; „sam pomiar",
-              "szybkości” to osobny przebieg na AMI, gdy nic innego nie liczyło.", ""]
+        lines.append(f"| {CONFIGS[c][2]} | " + " | ".join(f"{pct(rows[(c, s)]['wer'])} %" for s in SETS) + " |")
+    lines += ["", "Każdy zbiór: 300 wypowiedzi z ręczną transkrypcją. Komputer: Ryzen 5 7600X, 2 wątki.", ""]
     (RES / "README.md").write_text("\n".join(lines), encoding="utf-8")
-    (RES / "summary.json").write_text(json.dumps({"wer": list(rows.values()), "speed": list(speed.values())},
-                                                 indent=1), encoding="utf-8")
     print("\n".join(lines))
 
 
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # polskie znaki w konsoli Windows
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["fetch", "run", "speed", "report"])
+    ap.add_argument("cmd", choices=["fetch", "run", "latency", "live", "report"])
     ap.add_argument("configs", nargs="*", help="konfiguracje: " + ", ".join(CONFIGS))
     ap.add_argument("--sets", nargs="*", default=list(SETS), help="zbiory: " + ", ".join(SETS))
     a = ap.parse_args()
@@ -346,9 +401,10 @@ def main() -> None:
         for c in a.configs or list(CONFIGS):
             for s in a.sets:
                 run_one(c, s)
-    elif a.cmd == "speed":
-        for c in a.configs or list(CONFIGS):
-            run_one(c, "ami", quiet=True)
+    elif a.cmd == "latency":
+        latency()
+    elif a.cmd == "live":
+        live(a.configs or list(CONFIGS))
     else:
         report()
 

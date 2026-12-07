@@ -1,133 +1,28 @@
 # LiveSubs
 
-**Napisy na żywo do angielskiej mowy** z dźwięku odtwarzanego na komputerze
-(np. filmu na YouTube w przeglądarce), z mikrofonu albo z pliku audio.
-Program w C++23 w dwóch wersjach: **okienkowej** (`livesubs-gui.exe`) i
-**konsolowej** (`livesubs.exe`). Rozpoznawanie mowy działa **lokalnie, bez
-internetu**, w dwóch przejściach: strumieniowy model
-NVIDIA FastConformer pokazuje słowa na bieżąco, a dokładniejszy model Parakeet
-Ultra co ok. 1 s rozpoznaje zdanie jeszcze raz i poprawia tekst na ekranie.
-Oba modele uruchamia biblioteka [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
-Napisy można zapisać do pliku SRT, WebVTT albo tekstowego.
+**Napisy na żywo do angielskiej mowy** – z dźwięku komputera (np. filmu na
+YouTube), z mikrofonu albo z pliku. Program w C++23 dla Windows, w wersji
+**okienkowej** (`livesubs-gui.exe`) i **konsolowej** (`livesubs.exe`).
+Rozpoznawanie działa lokalnie, bez internetu, w dwóch przejściach: szybki model
+strumieniowy NVIDIA FastConformer wypisuje słowa od razu, a dokładniejszy
+Parakeet Ultra co ok. 1 s poprawia zdanie (biblioteka
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)). Napisy można pokazać nad
+filmem i zapisać do pliku SRT, WebVTT albo tekstowego.
 
-```
-> livesubs -o film.srt
-Model: sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8 (wczytany w 936 ms, 2 wątki, przesunięcie słów 410 ms)
-Drugie przejście: sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8 (wczytany w 1310 ms)
-Napisy zapisywane do: film.srt
-Źródło: dźwięk komputera: Głośniki (Realtek). Zakończenie: Ctrl+C
-[0:02] After early nightfall, the yellow lamps would light up here and there the squalid quarter of the brothels.
-[0:12] God, as a direct consequence of the sin which man thus punished, had given her a lovely child.
-The race and descent of mor…                       ← zdanie w trakcie, poprawiane na bieżąco
-```
-
-Projekt na zajęcia z **Programowania zaawansowanego w C++** (PZ C++). Jest
-też wstępem do pracy dyplomowej o rozszerzeniu przeglądarki, które klasyfikuje
-i filtruje szkodliwe treści: rozpoznawanie mowy pozwala oceniać nie tylko tekst
-stron, ale też treści wideo i audio (np. YouTube). Ustawienia modelu
-(opóźnienie słów, 0,8 s ciszy na końcu, reguły końca zdania) pochodzą z
-pomiarów wykonanych w tej pracy.
-
-## Gotowy program (bez kompilacji)
-
-W zakładce **Releases** repozytorium jest paczka
-`LiveSubs-0.2.0-win-x64.zip` (ok. 10 MB) i `LiveSubs-models.zip` (modele,
-ok. 560 MB). Nie wymaga Visual Studio ani instalacji:
-
-1. rozpakuj folder;
-2. uruchom `pobierz_modele.bat` (raz; modele ok. 700 MB do `models\`);
-3. uruchom `livesubs-gui.exe`.
-
-Paczka zawiera programy, potrzebne biblioteki DLL (ustalone z tabel importów),
-bibliotekę uruchomieniową Visual C++, instrukcję `CZYTAJ.txt` i licencje
-bibliotek. Tworzy ją `package.bat` (zob. „Budowanie”).
-
-## Wersja okienkowa
-
-![Okno LiveSubs przed rozpoczęciem](docs/okno.png)
-
-`livesubs-gui.exe` (albo przeciągnij plik audio na ikonę programu: zostanie
-od razu rozpoznany). Po lewej trzy proste kroki zamiast listy ustawień:
-
-1. **Skąd jest dźwięk?** – duże karty: dźwięk komputera (film na YouTube,
-   rozmowa), mikrofon, plik audio (z przełącznikiem „w tempie odtwarzania”);
-2. **Gdzie pokazać napisy?** – przełącznik „Nad filmem, na całym ekranie”;
-3. **Dokładnie czy szybko?** – „Najdokładniej” (drugie przejście, Parakeet)
-   albo „Najszybciej”.
-
-Szczegóły (urządzenie, model strumieniowy, pauza, wątki, wielkość napisów)
-są schowane w **Ustawieniach zaawansowanych**. Duży przycisk
-**Rozpocznij / Zatrzymaj** jest zawsze widoczny na dole. Program pamięta
-ustawienia między uruchomieniami (`%APPDATA%\LiveSubs\settings.ini`).
+Projekt na zajęcia z **Programowania zaawansowanego w C++** (PZ C++).
 
 ![Okno LiveSubs w trakcie rozpoznawania](docs/okno-napisy.png)
 
-Po prawej tekst jak w dokumencie: duże litery, czas z boku, zdanie w trakcie
-(„teraz”) z najnowszymi słowami wyróżnionymi na żółto jak w karaoke,
-wskaźnik „Słucham”, przyciski **Zapisz** (SRT / WebVTT / TXT, Ctrl+S),
-**Kopiuj**, **Wyczyść**. Pusty ekran podpowiada, co zrobić. Na dole pasek
-stanu (stan, ile dźwięku rozpoznano, opóźnienie, postęp pliku). Pomoc:
-**Pomoc** (F1) i **O programie** (wersja, biblioteki, licencje), podpowiedzi
-„(?)”.
+## Uruchomienie bez kompilacji
 
-Rozpoznawanie działa w osobnym wątku, więc okno nie zamarza. Interfejs: Dear
-ImGui na Direct3D 11, własna kolorystyka, czcionki Segoe UI i ikony Segoe MDL2
-Assets (czcionki systemu Windows).
-
-## Funkcje
-
-* **dwa przejścia** (domyślnie, gdy jest model Parakeet): szybki model
-  strumieniowy wypisuje słowa od razu, dokładniejszy Parakeet Ultra poprawia
-  zdanie w trakcie co ok. 1 s i całe zdanie po pauzie – prawie o połowę mniej
-  błędów, interpunkcja i wielkie litery (zob. „Dokładność: drugie
-  przejście”); `--no-refine` wyłącza;
-* **trzy źródła dźwięku**: to, co gra komputer (Windows WASAPI loopback,
-  domyślnie), mikrofon, plik WAV / MP3 / FLAC (najszybciej, jak się da, albo w
-  tempie rzeczywistym, `--realtime`);
-* **napisy na ekranie** (`--overlay`): okno u dołu ekranu, na wierzchu
-  wszystkich okien (także przeglądarki z filmem na pełnym ekranie), przezroczyste
-  dla myszy; układ jak w napisach na żywo w telewizji: tekst od stałej lewej
-  krawędzi, słowo raz postawione nie przeskakuje, pełny wiersz płynnie
-  odjeżdża w górę, najnowsze słowa wyróżnione na żółto i gasnące do bieli
-  (karaoke); białe litery z cieniem, tło tylko pod tekstem (płynnie rośnie
-  i maleje z tekstem); po 4 s ciszy napisy łagodnie gasną;
-* **napisy w terminalu** (domyślnie): zdanie w trakcie nadpisywane w jednej
-  linii, gotowe zdania z czasem `[m:ss]`; kolory, UTF-8;
-* **zapis napisów** na bieżąco (plik jest poprawny także po Ctrl+C): SRT,
-  WebVTT, tekst; bloki dzielone jak w telewizji (do 42 znaków w wierszu, 2
-  wiersze, 6 s);
-* **wybór urządzenia** (`--list-devices`, `--device N`), liczby wątków, długości
-  pauzy kończącej zdanie, przesunięcia słów;
-* czas napisów zgodny z zegarem także w ciszy (Windows nie przysyła wtedy
-  dźwięku z loopback, brakująca cisza jest dopełniana);
-* na koniec statystyka: czas dźwięku, liczba zdań, szybkość (RTF) albo
-  największe opóźnienie rozpoznawania.
-
-## Wymagania i zależności
-
-| Co | Wersja | Licencja | Skąd |
-|---|---|---|---|
-| Windows 10 (1903+) / 11, x64 | | | przechwytywanie dźwięku komputera (WASAPI) |
-| Visual Studio 2022+ lub Build Tools, MSVC z C++23 | 14.38+ (sprawdzone 14.51) | | |
-| CMake, Ninja | 3.25+ | | w Visual Studio |
-| [vcpkg](https://github.com/microsoft/vcpkg) | | MIT | zmienna `VCPKG_ROOT` |
-| **sherpa-onnx** (C API) + ONNX Runtime | 2.0.3 | Apache-2.0 / MIT | pobierane przez CMake (`cmake/Dependencies.cmake`) |
-| **miniaudio** | 0.11.26 | public domain / MIT-0 | pobierane przez CMake |
-| **Boost.Program_options**, **Boost.Lockfree** | 1.88 | BSL-1.0 | vcpkg (`vcpkg.json`) |
-| **Dear ImGui** (wersja okienkowa) | 1.92.9b | MIT | pobierane przez CMake |
-| **Catch2** (testy) | 3.8.1 | BSL-1.0 | pobierane przez CMake (`tests/CMakeLists.txt`) |
-| model NVIDIA FastConformer streaming, 480 ms, int8 | | CC BY 4.0 | `cmake -P cmake/download_model.cmake` (~100 MB) |
-| model Parakeet Ultra, int8 (drugie przejście; Moondream, dotrenowany NVIDIA Parakeet TDT 0.6B v3) | | CC BY 4.0 | `cmake -DMODEL=parakeet -P cmake/download_model.cmake` (~490 MB) |
-| (opcjonalnie) model strumieniowy 80 ms – szybszy | | CC BY 4.0 | `cmake -DMODEL=fast -P cmake/download_model.cmake` |
-
-Pobrane archiwa są sprawdzane sumą SHA-256. Model można zamienić na k2
-Zipformer (Apache-2.0): `cmake -DMODEL=zipformer -P cmake/download_model.cmake`
-i `--model models/sherpa-onnx-streaming-zipformer-en-2023-06-26`.
+Z zakładki **Releases**: pobierz `LiveSubs-0.2.0-win-x64.zip`, rozpakuj,
+uruchom `pobierz_modele.bat` (raz, ok. 560 MB), potem `livesubs-gui.exe`.
+Windows 10/11 x64, nic nie trzeba instalować.
 
 ## Budowanie
 
 Potrzebne: Visual Studio 2022+ albo Build Tools z „Programowaniem aplikacji
-klasycznych w C++” (MSVC, CMake, Ninja i vcpkg są w zestawie), Git i internet.
+klasycznych w C++” (MSVC, CMake, Ninja i vcpkg są w zestawie), Git, internet.
 
 ```bat
 git clone https://github.com/perakhod/projekt_PZ_C.git
@@ -135,312 +30,136 @@ cd projekt_PZ_C
 build.bat
 ```
 
-`build.bat` znajduje Visual Studio, konfiguruje projekt (preset
-`windows-release`; biblioteki pobiera CMake i vcpkg), kompiluje, za pierwszym
-razem pobiera modele (`LiveSubs-models.zip` z wydania, ok. 560 MB) i
-uruchamia testy. Własny vcpkg: zmienna `VCPKG_ROOT`. Ręcznie, w „Developer
-Command Prompt for VS”:
+`build.bat` pobiera biblioteki (CMake, vcpkg), kompiluje, za pierwszym razem
+pobiera modele i uruchamia testy. Programy: `build\release\livesubs-gui.exe` i
+`build\release\livesubs.exe`. `package.bat` tworzy gotową paczkę w `dist\`.
 
-```bat
-cmake --preset windows-release
-cmake --build --preset windows-release
-ctest --preset windows-release
-cmake -P cmake/download_model.cmake
-cmake -DMODEL=parakeet -P cmake/download_model.cmake
-```
-
-Programy: `build\release\livesubs-gui.exe` (okno) i `build\release\livesubs.exe`
-(konsola); biblioteki DLL sherpa-onnx są kopiowane obok.
-
-W PowerShell program z bieżącego katalogu uruchamia się z `.\` na początku:
-`.\build\release\livesubs.exe -h`.
-
-### Gotowa paczka
-
-```bat
-package.bat
-```
-
-tworzy `dist\LiveSubs-<wersja>-win-x64.zip` przez `cmake/package.cmake`: programy, biblioteki DLL ustalone
-przez `file(GET_RUNTIME_DEPENDENCIES)` (tylko te, których programy naprawdę
-używają), biblioteka uruchomieniowa Visual C++ z Visual Studio, skrypt
-`packaging/pobierz_modele.bat`, `CZYTAJ.txt` i licencje z
-`packaging/licenses/`. `package.bat modele` pakuje też modele do
-`LiveSubs-models.zip` (FastConformer + Parakeet Ultra). Modele są w osobnym zip, bo
-wydania sherpa-onnx mają tylko `.tar.bz2`, a `tar` wbudowany w Windows nie
-rozpakowuje bzip2 (sprawdzone: bsdtar 3.8.4 bez bz2lib); zip rozpakowuje.
-`pobierz_modele.bat` pobiera je z `releases/latest` tego repozytorium
-(`curl.exe`, `tar.exe` – oba są w Windows 10 1803+). Licencja modeli (CC BY
-4.0) pozwala je rozpowszechniać z podaniem autorów
-(`packaging/LICENCJE_MODELI.txt`, w paczce: `models\LICENCJE_MODELI.txt`).
+| Biblioteka | Wersja | Licencja | Do czego |
+|---|---|---|---|
+| **sherpa-onnx** (C API) + ONNX Runtime | 2.0.3 | Apache-2.0 / MIT | rozpoznawanie mowy |
+| **miniaudio** | 0.11.26 | public domain / MIT-0 | dźwięk komputera, mikrofon, pliki |
+| **Boost.Program_options**, **Boost.Lockfree** | 1.88 | BSL-1.0 | opcje wiersza poleceń, kolejka dźwięku między wątkami |
+| **Dear ImGui** | 1.92.9b | MIT | wersja okienkowa |
+| **Catch2** | 3.8.1 | BSL-1.0 | testy |
 
 ## Użycie
 
-```
-livesubs [opcje]
-```
+Wersja okienkowa: wybierz, skąd jest dźwięk, czy pokazywać napisy nad
+filmem i „Najdokładniej” albo „Najszybciej”, potem **Rozpocznij**. Pomoc: F1.
+
+Wersja konsolowa (`livesubs -h` – wszystkie opcje):
 
 | Polecenie | Co robi |
 |---|---|
 | `livesubs` | napisy do dźwięku komputera (np. film w przeglądarce) |
-| `livesubs -o film.srt` | to samo i zapis do pliku SubRip |
-| `livesubs --overlay` | napisy na ekranie, na filmie (konsola tylko z komunikatami) |
-| `livesubs --overlay --font-size 40 --lines 3` | większe litery, trzy wiersze |
+| `livesubs --overlay` | napisy nad filmem, na wierzchu wszystkich okien |
+| `livesubs -o film.srt` | zapis napisów do pliku (SRT, VTT, TXT – z rozszerzenia) |
 | `livesubs --source mic` | mowa z mikrofonu |
-| `livesubs -i wyklad.mp3 -o wyklad.vtt` | plik audio → WebVTT (ok. 20× szybciej niż czas rzeczywisty) |
-| `livesubs -L` | lista urządzeń; numer wybiera się `--device N` |
-| `livesubs --fast` | szybszy model (80 ms): słowa ok. 0,25 s wcześniej |
-| `livesubs --no-refine` | bez drugiego przejścia: ok. 4× mniej pracy procesora, ale dwa razy więcej błędów |
-| `livesubs --stop-after 60` | zakończ po minucie (zamiast Ctrl+C) |
-| `livesubs -h` | pełna lista opcji |
+| `livesubs -i wyklad.mp3 -o wyklad.vtt` | plik audio → napisy |
+| `livesubs -L`, `--device N` | lista urządzeń, wybór urządzenia |
+| `livesubs --fast` | szybszy model strumieniowy (słowa ok. 0,3 s wcześniej) |
+| `livesubs --no-refine` | bez drugiego przejścia: mniej pracy procesora, więcej błędów |
 
-Wszystkie opcje: `livesubs --help`. Model jest szukany w zmiennej
-`LIVESUBS_MODEL`, w `models/` w bieżącym katalogu i obok programu; inny
-katalog: `--model KATALOG`. Model drugiego przejścia jest szukany obok
-(`models/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8`), inny:
-`--refine-model KATALOG`; gdy go nie ma, program działa w jednym przejściu i
-o tym ostrzega.
+## Porównanie modeli
 
-Kody wyjścia: 0 sukces, 2 model, 3 plik napisów, 4 źródło dźwięku, 5 okno
-napisów, 64 błędne opcje, 70 nieoczekiwany wyjątek.
+Każda konfiguracja przeszła przez sześć publicznych zbiorów angielskiej mowy z
+ręczną transkrypcją (audiobooki, Parlament Europejski, zebrania,
+telekonferencje, różne nagrania; 3,3 h, 30 454 słowa).
 
-## Szybkość: który model
-
-Opóźnienie napisów wynika głównie z tego, że model strumieniowy „słucha do
-przodu”, zanim zdecyduje o słowie; samo liczenie trwa milisekundy. Dlatego
-szybszy jest model z krótszym wyprzedzeniem, a nie szybszy komputer. Pomiar
-(mowa syntetyczna z dokładnym początkiem każdego słowa; WER na LibriSpeech i
-AMI jak w pracy dyplomowej):
-
-| | Słowo na ekranie po jego początku (mediana / 90 %) | WER: czytany tekst / rozmowa (AMI) | Procesor (RTF) |
+| Model | Słowo na ekranie po | Procesor w czasie filmu | Błędne słowa |
 |---|---|---|---|
-| FastConformer 480 ms (domyślny) | 0,90 s / 1,14 s | 4,8 % / 39,6 % | 0,04 |
-| **FastConformer 80 ms** (`--fast`) | **0,66 s / 0,78 s** | 5,6 % / **35,0 %** | 0,11 |
+| FastConformer 480 ms | 0,9 s | 18 % | 17,8 % |
+| FastConformer 80 ms (`--fast`) | 0,6 s | 53 % | 16,6 % |
+| k2 Zipformer | 0,8 s | 25 % | 30,0 % |
+| FastConformer + Parakeet v2 | 0,9 s, poprawione do 1 s później | 63 % | 11,4 % |
+| **FastConformer + Parakeet Ultra (domyślnie)** | **0,9 s, poprawione do 1 s później** | **62 %** | **10,6 %** |
 
-Wersja 80 ms pokazuje słowa ok. 0,24 s wcześniej i na swobodnej rozmowie myli
-się nawet rzadziej; na wyraźnie czytanym tekście trochę częściej. Przesunięcie
-czasu słów zmierzono dla obu (0,41 i 0,375 s). W oknie programu model wybiera
-się z listy w sekcji „Model rozpoznawania”.
+* **Słowo na ekranie po** – ile sekund od początku wypowiedzianego słowa do
+  chwili, gdy widać je w napisach (mediana).
+* **Procesor w czasie filmu** – jaką część jednego rdzenia zajmuje program,
+  gdy napisy idą na żywo (Ryzen 5 7600X ma 12 wątków, więc 62 % jednego
+  rdzenia to ok. 5 % całego procesora).
+* **Błędne słowa** – odsetek słów rozpoznanych źle, pominiętych albo
+  dodanych (WER, średnio na sześciu zbiorach).
 
-## Eksperymenty: który model jest lepszy
+Domyślnie: FastConformer 480 ms + Parakeet Ultra – prawie o połowę mniej
+błędów przy tej samej szybkości napisów. Zipformer odrzucony: na swobodnej
+rozmowie myli się dwa razy częściej. Sprawdzone i odrzucone także: karta
+graficzna (DirectML; na żywo bez widocznej różnicy, a wymagała własnej
+kompilacji sherpa-onnx) i strumieniowy Parakeet Unified (wolniejszy niż czas
+rzeczywisty). Szczegóły i wyniki dla każdego zbioru:
+[eval/results/README.md](eval/results/README.md), skrypt
+`eval/asr_benchmark.py`.
 
-Sześć konfiguracji porównano na sześciu publicznych zbiorach angielskiej mowy z
-ręczną transkrypcją (po 300 wypowiedzi: audiobooki LibriSpeech clean i other,
-Parlament Europejski VoxPopuli, zebrania AMI, telekonferencje Earnings-22,
-różne nagrania People's Speech; razem 3,3 h i 30 454 słowa). Dźwięk szedł do
-programu tą samą drogą co z filmu. Skrypt: `eval/asr_benchmark.py`
-(`fetch`, `run`, `speed`, `report`), pełne wyniki: [eval/results/README.md](eval/results/README.md).
-
-| Konfiguracja | Średni WER (6 zbiorów) | Zebrania AMI | Telekonferencje | Szybkość (× czas rzeczywisty) |
-|---|---|---|---|---|
-| FastConformer 480 ms, jedno przejście | 17,8 % | 26,4 % | 20,4 % | 23× |
-| FastConformer 80 ms (`--fast`), jedno przejście | 16,6 % | 23,8 % | 20,0 % | 9× |
-| k2 Zipformer, jedno przejście | 30,0 % | 45,6 % | 51,3 % | 27× |
-| FastConformer + Parakeet TDT 0.6B v2 | 11,4 % | 15,2 % | 13,2 % | 7× |
-| **FastConformer + Parakeet Ultra (domyślnie)** | **10,6 %** | **13,0 %** | **12,2 %** | 7× |
-
-![Dokładność i szybkość konfiguracji](eval/results/wer_szybkosc.png)
-
-Wnioski (z nich wynikają ustawienia domyślne):
-
-* **Drugie przejście opłaca się najbardziej**: średnio 17,8 → 10,6 % błędnych
-  słów (o 40 % mniej), na zebraniach 26,4 → 13,0 %. Kosztuje ok. 3× więcej
-  pracy procesora, ale wciąż 7× szybciej niż czas rzeczywisty, więc na żywo
-  jest zapas.
-* **Parakeet Ultra zamiast v2**: lepszy średnio (10,6 vs 11,4 %) i na 5 z 6
-  zbiorów; v2 wygrywa tylko na LibriSpeech other (3,9 vs 4,8 %).
-* **Karta graficzna (sprawdzona, usunięta)**: Parakeet v2 fp16 przez DirectML
-  na Radeonie RX 7900 GRE liczył 2,3× szybciej niż Ultra na procesorze (16× vs
-  7× czasu rzeczywistego) przy prawie tej samej dokładności (średnio 11,2 %).
-  Na żywo różnicy nie widać (tempo napisów wyznacza mowa i szybki model,
-  który i tak liczy procesor), a wymagało to własnej kompilacji sherpa-onnx z
-  DirectML i osobnego modelu 1,1 GB – program ma jedną wersję, na procesor.
-* **Model strumieniowy**: wersja 80 ms myli się trochę rzadziej i pokazuje
-  słowa ok. 0,24 s wcześniej, ale liczy 2,6× dłużej; Zipformer jest
-  najszybszy i dobry na czytanym tekście (LibriSpeech clean 4,4 %), ale na
-  swobodnej rozmowie myli się dwa razy częściej (AMI 45,6 %) – odrzucony.
-  Domyślnie FastConformer 480 ms: szybki, a jego błędy i tak poprawia drugie
-  przejście.
-
-Szybkość: osobny przebieg na AMI, gdy komputer nic innego nie liczył (Ryzen 5
-7600X, 2 wątki). WER po normalizacji Whisper (jak w Open
-ASR Leaderboard). Na zbiorach niczego nie strojono.
-
-## Dokładność: drugie przejście
-
-Model strumieniowy musi decydować o słowie, słysząc tylko 0,48 s do przodu,
-więc na swobodnej rozmowie gubi i myli słowa. Dlatego, tak jak w serwerze
-pracy dyplomowej, mowa jest rozpoznawana drugi raz, w całości, modelem
-nie-strumieniowym (`src/two_pass.hpp`, `src/recognizer.*`):
-
-* **zakończone zdanie**: fragment od końca poprzedniego zdania (przerwa do
-  10 s) do końca zdania, z zapasem 1 s i 0,3 s ciszy na brzegach – dzięki temu
-  wracają też krótkie wtrącenia („yeah”, „okay”), których model strumieniowy
-  nie usłyszał wcale; do zdania należą słowa o środku przed końcem zdania +
-  0,4 s, to samo słowo nie jest wydawane dwa razy, a gdy drugi model nic nie
-  rozpozna, zostaje tekst pierwszego przejścia;
-* **zdanie w trakcie** (na żywo): co ok. 0,9 s dźwięku drugi model słucha
-  zdania od początku do „teraz”; na ekranie stoi jego tekst, a słowa zaczęte
-  później (oraz w ostatnich 0,15 s, bo słowo może być urwane) dopisuje model
-  strumieniowy według czasu słów – bez powtórzeń, choć model strumieniowy
-  spóźnia się ok. 0,9 s; gdy dekodowanie trwa długo, odstęp rośnie (co
-  najmniej 4× czas dekodowania), więc wolny komputer nie zostaje w tyle.
-
-Pomiar (WER = odsetek błędnych słów, normalizacja Whisper; nagrania spoza
-zbiorów, na których cokolwiek strojono; modele porównane na tych samych
-nagraniach, bez zmiany ustawień):
-
-| Drugie przejście | Zebrania AMI, 300 wypowiedzi (18 min) | Rozmowa SBCSAE (3 min) | Pominięte słowa (AMI) |
-|---|---|---|---|
-| brak (tylko FastConformer) | 26,4 % | 8,2 % | 402 |
-| Parakeet TDT 0.6B v2, int8, tylko czas zdania | 20,0 % | 5,1 % | 320 |
-| Parakeet TDT 0.6B v2, int8, z przerwą przed zdaniem | 15,2 % | 4,5 % | 153 |
-| NVIDIA Parakeet Unified 0.6B (nie-strumieniowy), int8 | 15,6 % | 6,3 % | 196 |
-| **Parakeet Ultra, int8** (domyślny) | **13,0 %** | **4,1 %** | 128 |
-
-Szybkość i obciążenie (Ryzen 5 7600X):
-
-| | Plik: czas pracy (AMI 18 min) | Na żywo: procesor (% jednego rdzenia) | Na żywo: największe opóźnienie |
-|---|---|---|---|
-| jedno przejście | 46 s | 16 % | 0,0 s |
-| Parakeet Ultra na procesorze | 140 s | 71 % | 0,5 s |
-
-Sprawdzone i odrzucone:
-
-* **strumieniowy NVIDIA Parakeet Unified 0.6B** (560 ms) zamiast FastConformer
-  w pierwszym przejściu: tekst prawie bez błędów, ale sherpa-onnx dla każdego
-  kroku 0,56 s liczy od nowa ok. 6,7 s kontekstu – 2× wolniej niż czas
-  rzeczywisty na procesorze, 1,5× na karcie graficznej; na żywo się nie
-  nadaje;
-* **karta graficzna (DirectML)**: zob. „Eksperymenty”; modele int8 DirectML
-  w ogóle nie przyspiesza, a dekoder transducera to setki małych wywołań, w
-  których karta traci na narzucie – zysk tylko 2,3× i tylko dla drugiego
-  przejścia;
-* **więcej wątków procesora**: 4 zamiast 2 tylko 18 % szybciej, 6 wolniej.
-
-## Architektura
+## Jak to działa
 
 ```
- wątek audio (miniaudio)        wątek główny
-┌───────────────────────┐      ┌──────────────────────────────────────────────┐
-│ WASAPI loopback / mik.│      │ SampleSource ──► Recognizer ──► zdarzenia    │
-│  → float, mono, 16 kHz├─────►│ (LiveSource /    (sherpa-onnx)  PartialText  │
-│  SampleQueue (Boost   │ bez  │  FileSource)                    FinalUtterance│
-│  lockfree, bez alok.) │ blok.│                       dispatch(...) ─┬─► Terminal │
-└───────────────────────┘      │                                      └─► SubtitleFile│
-                               └──────────────────────────────────────────────┘
+ wątek audio (miniaudio)            wątek rozpoznawania
+ loopback / mikrofon / plik  ──►  SampleQueue  ──►  FastConformer ──► tekst na żywo
+ (16 kHz, mono)              (Boost.Lockfree)             │
+                                                          └─► Parakeet Ultra: zdanie jeszcze raz
+                                                               ──► terminal / okno / napisy nad filmem / plik
 ```
+
+Drugie przejście (`two_pass.hpp`): co ok. 0,9 s dźwięku Parakeet słucha
+zdania od początku do „teraz” i zastępuje jego tekst; najnowsze słowa dopisuje
+model strumieniowy. Po pauzie całe zdanie (z przerwą przed nim, więc wracają
+też krótkie „yeah”, „okay”) jest rozpoznane jeszcze raz.
 
 | Plik | Odpowiada za |
 |---|---|
-| `src/pipeline.hpp` | pętla wspólna dla obu wersji: źródło → rozpoznawanie → odbiorcy; koncepty |
-| `src/session.hpp` | też wspólne: jedno albo dwa przejścia, otwarcie źródła dźwięku |
-| `src/main.cpp` | wersja konsolowa: opcje, Ctrl+C, statystyka |
-| `src/gui/gui_main.cpp` | wersja okienkowa: okno Win32, Direct3D 11, czcionka, pętla klatek |
-| `src/gui/app.*` | interfejs (ustawienia, tekst, pasek stanu, pomoc, „O programie”) |
-| `src/gui/engine.*` | rozpoznawanie w osobnym wątku, stan dla okna |
-| `src/gui/dialogs.*` | okna wyboru pliku i katalogu Windows |
-| `src/cli.*` | opcje wiersza poleceń (Boost.Program_options), pomoc |
-| `src/audio.*`, `src/miniaudio_impl.cpp` | źródła dźwięku (loopback, mikrofon, plik), lista urządzeń |
-| `src/sample_queue.hpp` | kolejka próbek między wątkami (Boost.Lockfree) |
-| `src/recognizer.*` | obudowa C API sherpa-onnx (RAII): model strumieniowy (wypowiedzi i ich czas), drugie przejście (Parakeet), wczytanie obu |
-| `src/two_pass.hpp` | `TwoPass<First, Second>`: historia dźwięku, wybór słów zdania, zastępowanie zdań, poprawianie zdania w trakcie |
-| `src/subtitles.*` | słowa → bloki napisów, formaty SRT / WebVTT / tekst, zapis |
-| `src/timecode.*` | czas napisów (std::chrono), literał `"…"_tc` |
-| `src/text.*` | podział na słowa, wielkie litery, łamanie wierszy (ranges) |
-| `src/captions.*` | układ napisów na żywo (roll-up, karaoke), niezależny od systemu |
-| `src/terminal.*` | wyświetlanie w konsoli |
-| `src/overlay.hpp`, `src/overlay_win32.cpp` | napisy na ekranie: okno warstwowe, Direct2D + DirectWrite, własny wątek (`std::jthread`) |
-| `src/log.hpp` | komunikaty diagnostyczne |
-| `eval/asr_benchmark.py` | porównanie modeli na publicznych zbiorach (WER, szybkość); wyniki w `eval/results/` |
-| `cmake/package.cmake`, `package.bat`, `packaging/` | gotowa paczka do pobrania |
-
-Decyzje, które wyszły z testów:
-
-* **Pauza nie zeruje strumienia.** Przykłady sherpa-onnx zerują strumień
-  (`Reset`) po każdym końcu zdania. To czyści też stan modelu i dźwięk już
-  przeczytany z wyprzedzeniem (480 ms), więc słowa zaczęte tuż po pauzie
-  ginęły („…connect her parent | for ever with…” → „with…”). Zdanie kończy się
-  na pauzie bez zerowania; strumień jest zerowany dopiero po 2 s ciszy.
-* **Cisza dopełniana tylko przy prawdziwej ciszy.** WASAPI loopback nie
-  przysyła pakietów, gdy nic nie gra. Dopełnianie przy każdej chwilowo
-  pustej kolejce wstawiało zera w środek mowy, a model brał je za pauzę.
-* **0,8 s ciszy na końcu pliku**: bez niej model z wyprzedzeniem gubi
-  ostatnie słowa (w pracy dyplomowej WER 10,9 % zamiast 5,4 %).
-* **Przesunięcie słów o 0,41 s**: model wydaje słowo, gdy usłyszy jego
-  część; bez korekty napisy spóźniają się (zmierzone w pracy dyplomowej).
+| `src/main.cpp`, `src/cli.*`, `src/terminal.*` | wersja konsolowa, opcje (Boost.Program_options), wyświetlanie w konsoli |
+| `src/gui/` | wersja okienkowa: okno (Dear ImGui, Direct3D 11), rozpoznawanie w osobnym wątku |
+| `src/pipeline.hpp`, `src/session.hpp` | wspólne: pętla źródło → rozpoznawanie → odbiorcy, jedno albo dwa przejścia |
+| `src/audio.*`, `src/sample_queue.hpp` | źródła dźwięku, kolejka bez blokad (Boost.Lockfree) |
+| `src/recognizer.*`, `src/two_pass.hpp` | rozpoznawanie (sherpa-onnx, RAII), drugie przejście |
+| `src/subtitles.*`, `src/timecode.*`, `src/text.*` | napisy SRT / VTT / TXT, czas, tekst |
+| `src/captions.*`, `src/overlay*` | napisy nad filmem: układ roll-up z karaoke, okno Direct2D |
 
 ## Zagadnienia zaawansowanego C++
 
-| Zagadnienie | Gdzie |
+| Zagadnienie | Gdzie i po co |
 |---|---|
-| **Koncepty** | `SampleSource` (`audio.hpp`), `SpeechRecognizer`, `EventSink`, `ProgressSink` (`pipeline.hpp`; atrapy w `test_pipeline.cpp` spełniają te same koncepty), `WordDecoder` i szablon klasy `TwoPass<SpeechRecognizer First, WordDecoder Second>`, który sam spełnia `SpeechRecognizer` (`two_pass.hpp`), `SubtitleFormat` (`subtitles.hpp`), `std::predicate`, `std::floating_point` w `SampleQueue`, `if constexpr (ProgressSink<…>)` w `report()`, `requires` w `text::join` i `make_handle` |
-| **std::expected** | błędy bez wyjątków: `Timecode::parse`, `ModelFiles::find`, `Recognizer::create`, `Refiner::create`, `load_models`, `LiveSource/FileSource::open`, `SubtitleFile::open`, `parse_command_line` |
-| **std::variant** | `InputSpec` (loopback / mikrofon / plik), `AnyFormat` (SRT / VTT / tekst), `RecognitionEvent`; `std::visit` z pomocnikiem `overloaded` (`with_source` w `session.hpp`) |
-| **std::chrono** | `Timecode` (`hh_mm_ss`, `round`, `floor`), odtwarzanie pliku w tempie rzeczywistym (`sleep_until`), dopełnianie ciszy, `--stop-after`, chowanie napisów na ekranie po ciszy, pomiar opóźnienia i RTF |
-| Szablony wariadyczne i wyrażenia złożenia | `log::concat` (`(os << ... << args)`), `dispatch` (`(sinks.handle(e), ...)`), `report`, `overloaded`, `run(…, Sinks&...)` |
-| Lambdy generyczne i `if constexpr` | `with_source` / `with_passes` (`session.hpp`): jedna lambda `[&](auto& source, bool live)` dla pliku i urządzenia, `[&](auto& rec)` dla jednego i dwóch przejść; rodzaj źródła rozpoznany przez `if constexpr` w `main.cpp` i `gui/engine.cpp` |
-| Doskonałe przekazywanie | `log::write/info/…`, `make_handle`, warunek zatrzymania w `run()`, `with_passes(…, F&&)`, `Engine::read(F&&)` |
-| Wątki (dodatkowo) | `std::jthread` + `std::stop_token` (przycisk Stop, okno napisów), `std::stop_callback`, `std::promise` (błąd z wątku okna) |
-| Cechy typów i metaprogramowanie | `make_handle` (`std::invoke_result_t`, `std::remove_pointer_t`, `std::is_pointer_v`), `CHandle<T, auto Destroy>`; `static_assert` z `std::is_trivially_copyable_v` w `SampleQueue` |
-| Literały | literał użytkownika `"00:01:02,500"_tc` sprawdzany w czasie kompilacji (`consteval`), literały surowe `R"(…)"` w pomocy, `std::chrono_literals` |
-| Zakresy i widoki | `text::split_words` (`views::split`, `transform`, `filter`, `ranges::to`), `std::span`, `views::transform(&Word::text)` |
-| Porównywanie | `operator<=> = default` w `Timecode`, `Word`, `Cue` |
-| Testy jednostkowe | Catch2, `tests/` |
-| Biblioteka Boost | Program_options (`cli.cpp`), Lockfree (`sample_queue.hpp`) |
+| **Koncepty** | `SampleSource` (`audio.hpp`), `SpeechRecognizer`, `EventSink`, `ProgressSink` (`pipeline.hpp`), `WordDecoder` i szablon `TwoPass<SpeechRecognizer, WordDecoder>` (`two_pass.hpp`), `SubtitleFormat` (`subtitles.hpp`) – jedna pętla dla każdego źródła, rozpoznawania i odbiorcy; w testach atrapy |
+| **std::expected** | błędy bez wyjątków: `parse_command_line`, `LiveSource/FileSource::open`, `load_models`, `Timecode::parse`, `SubtitleFile::open` |
+| **std::variant + std::visit** | źródło (`InputSpec`), zdarzenie (`RecognitionEvent`), format pliku (`AnyFormat`); pomocnik `overloaded` |
+| **std::chrono** | `Timecode` (`hh_mm_ss`, `round`), plik w tempie rzeczywistym (`sleep_until`), animacje napisów |
+| Szablony wariadyczne, wyrażenia złożenia | `run(…, Sinks&...)` i `(sinks.handle(e), ...)` – tekst do wszystkich odbiorców naraz; `log` |
+| Lambdy generyczne, `if constexpr` | `with_source` / `with_passes` (`session.hpp`): jeden kod dla pliku i urządzenia, jednego i dwóch przejść |
+| Doskonałe przekazywanie | `make_handle`, `with_passes`, `log::info/…` |
+| Cechy typów | `make_handle` / `CHandle<T, auto Destroy>` (`recognizer.hpp`): RAII dla uchwytów z C, typ wyprowadzony z funkcji tworzącej |
+| Literał `consteval` | `"00:01:02,500"_tc` (`timecode.hpp`) – zły format to błąd kompilacji |
+| Zakresy i widoki | `text::split_words` (`split`, `transform`, `filter`, `to`), `ranges::mismatch` w napisach |
+| `operator<=>` | `Timecode`, `Word`, `Cue` |
+| Wątki | `std::jthread` + `std::stop_token` (przycisk „Zatrzymaj”, okno napisów) |
 
 ## Testy
 
-57 przypadków testowych (Catch2) w `tests/`:
-
-* `test_timecode` – formatowanie, analiza, literał `_tc` (w tym `static_assert`), porównania;
-* `test_text` – słowa, wielkie litery, łamanie wierszy, UTF-8, liczebniki;
-* `test_subtitles` – słowa z tokenów BPE, podział na bloki, SRT / VTT / tekst, zapis na bieżąco;
-* `test_cli` – opcje, wartości domyślne, komunikaty błędów;
-* `test_sample_queue` – kolejność, przepełnienie, producent i konsument w osobnych wątkach;
-* `test_handle` – RAII dla uchwytów z C na „udawanej” bibliotece, cechy typów;
-* `test_captions` – układ napisów: słowa nie przeskakują, przewijanie wierszy,
-  poprawione słowo nie mruga, nowe zdanie od nowego wiersza, karaoke;
-* `test_pipeline` – pętla programu z atrapami źródła i rozpoznawania: zdarzenia do
-  wszystkich odbiorców, postęp tylko do chętnych, zatrzymanie domyka zdanie;
-* `test_two_pass` – drugie przejście z atrapami obu modeli: wybór słów zdania
-  bez powtórzeń, historia dźwięku, zastępowanie zdań, słowo z przerwy przed
-  zdaniem, pusty wynik zostawia tekst pierwszego przejścia, poprawianie
-  zdania w trakcie i dopisywanie tylko nowszych słów strumieniowych;
-* `test_integration` – prawdziwy model na nagraniu z jego archiwum (WER < 25 %;
-  pomijany, gdy modelu nie pobrano).
+57 przypadków (Catch2) w `tests/`: czas i literał `_tc`, tekst, napisy i
+formaty, opcje, kolejka między wątkami, RAII, układ napisów, pętla programu i
+drugie przejście z atrapami modeli, prawdziwy model na nagraniu.
 
 ```bat
 ctest --preset windows-release
-build\release\tests\livesubs_tests.exe "[subtitles]"    rem tylko jedna grupa
 ```
 
-## Ograniczenia (wersja alfa)
+## Ograniczenia
 
-* tylko język angielski (model strumieniowy); interpunkcja i wielkie litery
-  tylko w tekście drugiego przejścia (najnowsze słowa i tryb `--no-refine`:
-  wielkie litery prostą regułą, bez interpunkcji);
-* tekst zdania w trakcie może się jeszcze zmienić przy kolejnej poprawce;
-* przechwytywanie dźwięku komputera i napisy na ekranie tylko w Windows;
-* zdanie kończy się po 0,6 s ciszy; mowa bez pauz jest dzielona co 20 s;
-* opóźnienie napisów na żywo ok. 0,5–1 s (model słucha 480 ms do przodu).
+* tylko angielski i tylko Windows;
+* najnowsze słowa (i tryb `--no-refine`) bez interpunkcji;
+* tekst zdania w trakcie może się jeszcze zmienić przy poprawce.
 
 ## Wykorzystanie AI
 
 Kod, testy, skrypty CMake i ten plik powstały z pomocą asystenta
-programistycznego **Claude Code** (model Claude, Anthropic). Asystent
-przygotował projekt na podstawie założeń autora i części kodu z jego pracy
-dyplomowej (serwer rozpoznawania mowy w Pythonie). Autor określił zakres i
+programistycznego **Claude Code** (Anthropic). Autor określił zakres i
 wymagania, przejrzał i uruchomił kod, a wyniki testów sprawdził na własnym
 komputerze. Odpowiedzialność za projekt ponosi autor.
 
-## Licencje komponentów
+## Licencje
 
-sherpa-onnx: Apache-2.0; ONNX Runtime: MIT; miniaudio: public domain / MIT-0;
-Dear ImGui: MIT (okno oparte na przykładzie `example_win32_directx11`);
-Boost: Boost Software License 1.0; Catch2: Boost Software License 1.0; model
-NVIDIA FastConformer i NVIDIA Parakeet TDT 0.6B v2: CC BY 4.0 (NVIDIA,
-konwersja ONNX: k2-fsa/sherpa-onnx); Parakeet Ultra: CC BY 4.0 (Moondream,
-na bazie NVIDIA Parakeet TDT 0.6B v3; konwersja ONNX: k2-fsa/sherpa-onnx);
-model k2 Zipformer: Apache-2.0. Modele nie są częścią repozytorium, pobiera je
-skrypt `cmake/download_model.cmake`.
+Biblioteki: zob. tabela w „Budowanie” (Dear ImGui: okno oparte na przykładzie
+`example_win32_directx11`). Modele: NVIDIA FastConformer i Parakeet TDT 0.6B v2
+– CC BY 4.0 (NVIDIA), Parakeet Ultra – CC BY 4.0 (Moondream, na bazie NVIDIA
+Parakeet v3), k2 Zipformer – Apache-2.0; konwersja ONNX: k2-fsa/sherpa-onnx.
+Modele nie są częścią repozytorium.
