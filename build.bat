@@ -1,7 +1,7 @@
 @echo off
 rem Budowanie w Windows bez otwierania Visual Studio:
-rem   build.bat            konfiguracja + kompilacja (Release) + testy
-rem Wymaga: Visual Studio 2022+ / Build Tools z C++ (MSVC), vcpkg (zmienna VCPKG_ROOT).
+rem   build.bat            konfiguracja + kompilacja (Release) + modele (raz) + testy
+rem Wymaga: Visual Studio 2022+ / Build Tools z C++ (MSVC, CMake, vcpkg) i internetu.
 setlocal
 cd /d "%~dp0"
 set "PATH=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer;%PATH%"
@@ -17,5 +17,16 @@ if defined USER_VCPKG_ROOT set "VCPKG_ROOT=%USER_VCPKG_ROOT%"
 if not defined VCPKG_ROOT (echo Ustaw zmienna VCPKG_ROOT na katalog vcpkg & exit /b 1)
 cmake --preset windows-release || exit /b 1
 cmake --build --preset windows-release || exit /b 1
+rem modele (raz, ok. 560 MB): zip z wydania na GitHubie, jak w gotowej paczce; curl i tar
+rem z Windows (tar z Gita nie rozpakowuje zip)
+set NEED=0
+if not exist "models\sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8\tokens.txt" set NEED=1
+if not exist "models\sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8\tokens.txt" set NEED=1
+if "%NEED%"=="1" (
+  echo Pobieranie modeli, ok. 560 MB, tylko za pierwszym razem...
+  "%SystemRoot%\System32\curl.exe" -L --fail --retry 3 -o models.zip https://github.com/perakhod/projekt_PZ_C/releases/latest/download/LiveSubs-models.zip || exit /b 1
+  "%SystemRoot%\System32\tar.exe" -xf models.zip || exit /b 1
+  del models.zip
+)
 ctest --preset windows-release || exit /b 1
 endlocal
