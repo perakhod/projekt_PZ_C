@@ -1,4 +1,4 @@
-#include "audio.hpp"
+#include "audio/audio.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -13,8 +13,8 @@
 #include <miniaudio.h>
 #pragma warning(pop)
 
-#include "auto_gain.hpp"
-#include "sample_queue.hpp"
+#include "audio/auto_gain.hpp"
+#include "audio/sample_queue.hpp"
 
 namespace livesubs {
 

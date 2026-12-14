@@ -1,4 +1,4 @@
-#include "text.hpp"
+#include "subtitles/text.hpp"
 
 #include <algorithm>
 #include <cctype>

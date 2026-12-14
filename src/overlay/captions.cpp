@@ -1,9 +1,9 @@
-#include "captions.hpp"
+#include "overlay/captions.hpp"
 
 #include <algorithm>
 #include <ranges>
 
-#include "text.hpp"
+#include "subtitles/text.hpp"
 
 namespace livesubs {
 

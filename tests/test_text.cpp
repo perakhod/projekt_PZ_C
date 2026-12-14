@@ -4,7 +4,7 @@
 #include <string_view>
 #include <vector>
 
-#include "text.hpp"
+#include "subtitles/text.hpp"
 
 using namespace livesubs;
 

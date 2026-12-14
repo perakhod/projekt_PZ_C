@@ -1,4 +1,4 @@
-#include "app.hpp"
+#include "gui/app.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,10 +10,10 @@
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
 
-#include "captions.hpp"
-#include "dialogs.hpp"
-#include "recognizer.hpp"
-#include "text.hpp"
+#include "overlay/captions.hpp"
+#include "gui/dialogs.hpp"
+#include "recognition/recognizer.hpp"
+#include "subtitles/text.hpp"
 #include "version.hpp"
 
 namespace livesubs::gui {

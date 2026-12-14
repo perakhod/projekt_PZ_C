@@ -97,38 +97,43 @@ rzeczywisty). Szczegóły i wyniki dla każdego zbioru:
 `eval/asr_benchmark.py` (pomiary wykonano wersją z tagiem v0.2.0, która miała
 jeszcze program konsolowy, przez który skrypt podaje nagrania).
 
-## Jak to działa
+## Architektura
+
+Kod w `src/` jest podzielony na moduły według przeznaczenia:
+
+| Moduł | Co robi | Korzysta z |
+|---|---|---|
+| `audio/` | dźwięk komputera, mikrofon albo plik → próbki 16 kHz mono; kolejka bez blokad (Boost.Lockfree); wzmocnienie cichego dźwięku | `subtitles/` |
+| `recognition/` | modele mowy (sherpa-onnx), drugie przejście Parakeet, pętla źródło → rozpoznawanie → odbiorcy | `audio/`, `subtitles/` |
+| `subtitles/` | słowa z czasem, bloki napisów, zapis SRT / VTT / TXT, kod czasu, obróbka tekstu | – |
+| `overlay/` | napisy nad filmem: układ roll-up z karaoke, przezroczyste okno Direct2D | `subtitles/` |
+| `gui/` | okno programu (Dear ImGui), sesja rozpoznawania, ustawienia, zapis i kopiowanie tekstu | wszystkie powyższe |
+
+Zależności idą w jedną stronę: `subtitles/` niczego nie potrzebuje, `gui/`
+spina całość. Testy (`tests/`) sprawdzają moduły osobno, z atrapami modeli.
+
+Program działa w czterech wątkach:
 
 ```
- wątek audio (miniaudio)            wątek rozpoznawania
- loopback / mikrofon / plik  ──►  SampleQueue  ──►  FastConformer ──► tekst na żywo
- (16 kHz, mono)              (Boost.Lockfree)             │
-                                                          └─► Parakeet Ultra: zdanie jeszcze raz
-                                                               ──► okno / napisy nad filmem
+ wątek audio            wątek rozpoznawania                          wątek okna
+ dźwięk komputera  ──►  kolejka ──► FastConformer ──► słowa od razu ──► okno programu
+ / mikrofon             (Lockfree)       │                         └──► wątek napisów nad filmem
+                                         └──► Parakeet Ultra: to samo zdanie jeszcze raz (poprawka)
 ```
 
-Drugie przejście (`two_pass.hpp`): co ok. 0,9 s dźwięku Parakeet słucha
-zdania od początku do „teraz” i zastępuje jego tekst; najnowsze słowa dopisuje
-model strumieniowy. Po pauzie całe zdanie (z przerwą przed nim, więc wracają
-też krótkie „yeah”, „okay”) jest rozpoznane jeszcze raz.
-
-| Plik | Odpowiada za |
-|---|---|
-| `src/gui/` | okno programu (Dear ImGui, Direct3D 11), rozpoznawanie w osobnym wątku, zapis napisów |
-| `src/pipeline.hpp`, `src/session.hpp` | pętla źródło → rozpoznawanie → odbiorcy, jedno albo dwa przejścia |
-| `src/audio.*`, `src/sample_queue.hpp`, `src/auto_gain.hpp` | źródła dźwięku, kolejka bez blokad (Boost.Lockfree), wzmocnienie cichego dźwięku komputera (głośniki laptopa ściszone suwakiem) |
-| `src/recognizer.*`, `src/two_pass.hpp` | rozpoznawanie (sherpa-onnx, RAII), drugie przejście |
-| `src/subtitles.*`, `src/timecode.*`, `src/text.*` | napisy SRT / VTT / TXT, czas, tekst |
-| `src/captions.*`, `src/overlay*` | napisy nad filmem: układ roll-up z karaoke, okno Direct2D |
+Drugie przejście (`recognition/two_pass.hpp`): co ok. 0,9 s dźwięku Parakeet
+słucha zdania od początku do „teraz” i zastępuje jego tekst; najnowsze słowa
+dopisuje model strumieniowy. Po pauzie całe zdanie (z przerwą przed nim, więc
+wracają też krótkie „yeah”, „okay”) jest rozpoznane jeszcze raz.
 
 ## Zagadnienia zaawansowanego C++
 
 | Zagadnienie | Co robi w programie i po co | Gdzie |
 |---|---|---|
-| **Koncepty** | Główna pętla programu działa z dowolnym źródłem dźwięku (plik, mikrofon, dźwięk komputera), z jednym albo dwoma przejściami rozpoznawania i z dowolnym odbiorcą tekstu (okno, napisy nad filmem). Koncepty opisują, co każdy z nich musi umieć, a kompilator to sprawdza. Dzięki temu w testach zamiast prawdziwego modelu działa prosta atrapa. | `pipeline.hpp`, `audio.hpp`, `two_pass.hpp`, `subtitles.hpp` |
-| **std::expected** | Gdy coś się nie uda (brak pliku, modelu, urządzenia, nieznany format napisów), funkcja zwraca zrozumiały komunikat zamiast rzucać wyjątek; okno pokazuje go użytkownikowi. | `audio.hpp`, `recognizer.hpp`, `subtitles.hpp` |
-| **std::variant** | Wartość, która jest jedną z kilku rzeczy: źródło to dźwięk komputera, mikrofon *albo* plik; zdarzenie to zdanie w trakcie *albo* zakończone; format to SRT, VTT *albo* tekst. `std::visit` obsługuje każdą możliwość, a kompilator pilnuje, żeby żadnej nie pominąć. | `audio.hpp`, `recognizer.hpp`, `subtitles.hpp` |
-| **Zakresy (ranges)** | Tekst z modelu dzielony na słowa jednym łańcuchem operacji; napisy nad filmem porównują stary i nowy tekst, żeby nie przerysowywać słów, które już stoją. | `text.cpp`, `captions.cpp` |
+| **Koncepty** | Główna pętla programu działa z dowolnym źródłem dźwięku (plik, mikrofon, dźwięk komputera), z jednym albo dwoma przejściami rozpoznawania i z dowolnym odbiorcą tekstu (okno, napisy nad filmem). Koncepty opisują, co każdy z nich musi umieć, a kompilator to sprawdza. Dzięki temu w testach zamiast prawdziwego modelu działa prosta atrapa. | `recognition/pipeline.hpp`, `recognition/two_pass.hpp`, `audio/audio.hpp`, `subtitles/subtitles.hpp` |
+| **std::expected** | Gdy coś się nie uda (brak pliku, modelu, urządzenia, nieznany format napisów), funkcja zwraca zrozumiały komunikat zamiast rzucać wyjątek; okno pokazuje go użytkownikowi. | `audio/audio.hpp`, `recognition/recognizer.hpp`, `subtitles/subtitles.hpp` |
+| **std::variant** | Wartość, która jest jedną z kilku rzeczy: źródło to dźwięk komputera, mikrofon *albo* plik; zdarzenie to zdanie w trakcie *albo* zakończone; format to SRT, VTT *albo* tekst. `std::visit` obsługuje każdą możliwość, a kompilator pilnuje, żeby żadnej nie pominąć. | `audio/audio.hpp`, `recognition/recognizer.hpp`, `subtitles/subtitles.hpp` |
+| **Zakresy (ranges)** | Tekst z modelu dzielony na słowa jednym łańcuchem operacji; napisy nad filmem porównują stary i nowy tekst, żeby nie przerysowywać słów, które już stoją. | `subtitles/text.cpp`, `overlay/captions.cpp` |
 
 
 ## Testy

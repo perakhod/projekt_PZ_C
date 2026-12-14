@@ -32,7 +32,7 @@ file(GLOB SHERPA_ONNX_RUNTIME_DLLS ${SHERPA_ONNX_ROOT}/lib/*.dll)
 set_target_properties(sherpa_onnx::c_api PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES ${SHERPA_ONNX_ROOT}/include)
 
-# miniaudio: jeden plik nagłówkowy; implementacja kompilowana raz w src/miniaudio_impl.cpp
+# miniaudio: jeden plik nagłówkowy; implementacja kompilowana raz w src/audio/miniaudio_impl.cpp
 FetchContent_Declare(miniaudio_header
     URL https://raw.githubusercontent.com/mackron/miniaudio/0.11.26/miniaudio.h
     URL_HASH SHA256=6b376c7fbb1352ba1e0e432ab66069b335ea9405e45cb6c30b97ef0f3c9c3e0e

@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "two_pass.hpp"
+#include "recognition/two_pass.hpp"
 
 using namespace livesubs;
 using namespace livesubs::literals;

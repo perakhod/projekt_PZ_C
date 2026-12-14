@@ -8,9 +8,9 @@
 #include <string>
 #include <vector>
 
-#include "audio.hpp"
-#include "recognizer.hpp"
-#include "text.hpp"
+#include "audio/audio.hpp"
+#include "recognition/recognizer.hpp"
+#include "subtitles/text.hpp"
 
 using namespace livesubs;
 namespace fs = std::filesystem;

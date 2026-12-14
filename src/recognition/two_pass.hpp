@@ -42,10 +42,10 @@
 #include <utility>
 #include <vector>
 
-#include "audio.hpp"
-#include "pipeline.hpp"
-#include "subtitles.hpp"
-#include "text.hpp"
+#include "audio/audio.hpp"
+#include "recognition/pipeline.hpp"
+#include "subtitles/subtitles.hpp"
+#include "subtitles/text.hpp"
 
 namespace livesubs {
 

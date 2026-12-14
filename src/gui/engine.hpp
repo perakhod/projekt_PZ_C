@@ -14,10 +14,10 @@
 #include <utility>
 #include <vector>
 
-#include "audio.hpp"
-#include "overlay.hpp"
-#include "subtitles.hpp"
-#include "timecode.hpp"
+#include "audio/audio.hpp"
+#include "overlay/overlay.hpp"
+#include "subtitles/subtitles.hpp"
+#include "subtitles/timecode.hpp"
 
 namespace livesubs::gui {
 

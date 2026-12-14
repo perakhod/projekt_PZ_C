@@ -1,6 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
-#include "timecode.hpp"
+#include "subtitles/timecode.hpp"
 
 using namespace livesubs;
 using namespace livesubs::literals;

@@ -5,7 +5,7 @@
 #include <thread>
 #include <vector>
 
-#include "sample_queue.hpp"
+#include "audio/sample_queue.hpp"
 
 using namespace livesubs;
 

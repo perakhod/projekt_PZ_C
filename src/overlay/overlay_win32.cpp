@@ -10,7 +10,7 @@
 // najdłuższego) i płynnie zmienia rozmiar; stała duża ramka z jednym krótkim
 // zdaniem na dole wyglądała jak pusty prostokąt.
 
-#include "overlay.hpp"
+#include "overlay/overlay.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -27,7 +27,7 @@
 #include <dwrite.h>
 #include <wrl/client.h>
 
-#include "captions.hpp"
+#include "overlay/captions.hpp"
 
 namespace livesubs {
 

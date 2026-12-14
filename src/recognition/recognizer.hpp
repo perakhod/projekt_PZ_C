@@ -25,8 +25,8 @@
 
 #include <sherpa-onnx/c-api/c-api.h>
 
-#include "subtitles.hpp"
-#include "timecode.hpp"
+#include "subtitles/subtitles.hpp"
+#include "subtitles/timecode.hpp"
 
 namespace livesubs {
 

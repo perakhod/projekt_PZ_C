@@ -6,7 +6,7 @@
 #include <numbers>
 #include <vector>
 
-#include "auto_gain.hpp"
+#include "audio/auto_gain.hpp"
 
 using namespace livesubs;
 

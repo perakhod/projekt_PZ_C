@@ -1,4 +1,4 @@
-#include "recognizer.hpp"
+#include "recognition/recognizer.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -6,8 +6,8 @@
 #include <format>
 #include <ranges>
 
-#include "audio.hpp"
-#include "text.hpp"
+#include "audio/audio.hpp"
+#include "subtitles/text.hpp"
 
 #include <windows.h>
 

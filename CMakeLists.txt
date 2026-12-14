@@ -31,14 +31,14 @@ target_compile_definitions(livesubs_warnings INTERFACE NOMINMAX WIN32_LEAN_AND_M
 configure_file(src/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/version.hpp @ONLY)
 
 add_library(livesubs_core STATIC
-    src/audio.cpp
-    src/captions.cpp
-    src/miniaudio_impl.cpp
-    src/recognizer.cpp
-    src/subtitles.cpp
-    src/text.cpp
-    src/timecode.cpp
-    src/overlay_win32.cpp
+    src/audio/audio.cpp
+    src/audio/miniaudio_impl.cpp
+    src/recognition/recognizer.cpp
+    src/subtitles/subtitles.cpp
+    src/subtitles/text.cpp
+    src/subtitles/timecode.cpp
+    src/overlay/captions.cpp
+    src/overlay/overlay_win32.cpp
 )
 target_link_libraries(livesubs_core PRIVATE d2d1 dwrite)
 target_include_directories(livesubs_core PUBLIC

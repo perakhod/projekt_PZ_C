@@ -1,11 +1,11 @@
-#include "subtitles.hpp"
+#include "subtitles/subtitles.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <format>
 #include <ranges>
 
-#include "text.hpp"
+#include "subtitles/text.hpp"
 
 namespace livesubs {
 

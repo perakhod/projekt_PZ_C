@@ -3,7 +3,7 @@
 
 #include <type_traits>
 
-#include "recognizer.hpp"
+#include "recognition/recognizer.hpp"
 
 using namespace livesubs;
 

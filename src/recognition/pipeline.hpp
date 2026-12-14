@@ -18,9 +18,8 @@
 #include <variant>
 #include <vector>
 
-#include "audio.hpp"
-#include "overlay.hpp"
-#include "recognizer.hpp"
+#include "audio/audio.hpp"
+#include "recognition/recognizer.hpp"
 
 namespace livesubs {
 
@@ -51,15 +50,6 @@ struct Progress {
 /** Odbiorca, który chce też wiedzieć o postępie (np. pasek stanu okna). */
 template <typename S>
 concept ProgressSink = requires(S s, const Progress& p) { s.progress(p); };
-
-/** Napisy na ekranie. */
-struct OverlaySink {
-    Overlay& overlay;
-    void handle(const PartialText& p) { overlay.show_partial(p.text); }
-    void handle(const FinalUtterance& f) { overlay.show_final(f.text()); }
-};
-
-static_assert(EventSink<OverlaySink>);
 
 /** Każde zdarzenie trafia do wszystkich odbiorców (wyrażenie złożenia po przecinku). */
 template <EventSink... Sinks>

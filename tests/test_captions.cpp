@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "captions.hpp"
+#include "overlay/captions.hpp"
 
 using namespace livesubs;
 using namespace std::chrono_literals;

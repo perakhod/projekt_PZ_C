@@ -1,4 +1,4 @@
-#include "dialogs.hpp"
+#include "gui/dialogs.hpp"
 
 #include <array>
 

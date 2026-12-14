@@ -20,7 +20,7 @@
 #include <variant>
 #include <vector>
 
-#include "timecode.hpp"
+#include "subtitles/timecode.hpp"
 
 namespace livesubs {
 

@@ -16,9 +16,9 @@
 
 #include <windows.h>
 
-#include "audio.hpp"
-#include "captions.hpp"
-#include "engine.hpp"
+#include "audio/audio.hpp"
+#include "overlay/captions.hpp"
+#include "gui/engine.hpp"
 
 struct ImFont;
 

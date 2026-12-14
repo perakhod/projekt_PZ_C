@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "pipeline.hpp"
+#include "recognition/pipeline.hpp"
 
 using namespace livesubs;
 using namespace livesubs::literals;

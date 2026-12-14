@@ -10,10 +10,10 @@
 #include <string>
 #include <utility>
 
-#include "audio.hpp"
-#include "pipeline.hpp"
-#include "recognizer.hpp"
-#include "two_pass.hpp"
+#include "audio/audio.hpp"
+#include "recognition/pipeline.hpp"
+#include "recognition/recognizer.hpp"
+#include "recognition/two_pass.hpp"
 
 namespace livesubs {
 

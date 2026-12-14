@@ -1,11 +1,11 @@
-#include "engine.hpp"
+#include "gui/engine.hpp"
 
 #include <concepts>
 #include <format>
 #include <type_traits>
 
-#include "session.hpp"
-#include "text.hpp"
+#include "recognition/session.hpp"
+#include "subtitles/text.hpp"
 
 namespace livesubs::gui {
 
@@ -34,6 +34,15 @@ struct ViewSink {
 };
 
 static_assert(EventSink<ViewSink> && ProgressSink<ViewSink>);
+
+/** Napisy nad filmem. */
+struct OverlaySink {
+    Overlay& overlay;
+    void handle(const PartialText& p) { overlay.show_partial(p.text); }
+    void handle(const FinalUtterance& f) { overlay.show_final(f.text()); }
+};
+
+static_assert(EventSink<OverlaySink>);
 
 void Engine::start(EngineConfig config) {
     stop();
