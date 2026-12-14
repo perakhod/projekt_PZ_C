@@ -3,7 +3,8 @@
 // pokazywać napisy nad filmem, dokładnie czy szybko) i duży przycisk
 // „Rozpocznij”; szczegóły (urządzenie, model, pauza, wątki) schowane w
 // „Ustawieniach zaawansowanych”. Po prawej tekst jak w dokumencie: duże
-// litery, czas z boku, zdanie w trakcie w stylu karaoke. Ustawienia są
+// litery, czas z boku, zdanie w trakcie w stylu karaoke. Rozpoznany plik
+// można odtworzyć z napisami zgranymi ze słowami. Ustawienia są
 // zapamiętywane między uruchomieniami (%APPDATA%\LiveSubs\settings.ini).
 
 #include <cstddef>
@@ -15,6 +16,8 @@
 #include <vector>
 
 #include <windows.h>
+
+#include "overlay/overlay.hpp"
 
 #include "audio/audio.hpp"
 #include "overlay/captions.hpp"
@@ -50,6 +53,7 @@ private:
     void advanced_settings();
     void start_button();
     void transcript_panel();
+    void playback_bar();
     void empty_state();
     void status_bar();
     void help_window();
@@ -58,6 +62,10 @@ private:
     void start();
     void save_subtitles();
     void copy_text();
+    void start_playback();
+    void stop_playback();
+    void seek_playback(Timecode at);
+    void playback_tick();
     void refresh_devices();
     void check_model();
     void find_models();
@@ -75,7 +83,6 @@ private:
     std::vector<DeviceInfo> playback_, capture_;
     std::string devices_error_;
     std::string file_path_;
-    bool realtime_ = false;
     std::string model_dir_;
     std::vector<std::pair<std::string, std::string>> models_;  // (nazwa, katalog) modeli obok domyślnego
     std::string model_checked_;  // dla jakiej ścieżki jest model_status_
@@ -96,6 +103,16 @@ private:
     std::string live_text_;               // zdanie w trakcie, jak ostatnio narysowane
     std::vector<CaptionWord> live_words_; // jego słowa z chwilą pojawienia się (karaoke)
     bool autostart_ = false;
+
+    // odtwarzanie rozpoznanego pliku z napisami
+    static constexpr std::size_t kNoLine = static_cast<std::size_t>(-1);
+    std::filesystem::path recognized_file_;  // plik, którego tekst jest po prawej
+    std::optional<Player> player_;
+    std::optional<Overlay> player_overlay_;
+    std::optional<float> drag_seconds_;      // suwak przesuwany myszą
+    std::size_t play_line_ = kNoLine;        // zdanie, które teraz pada
+    std::size_t play_words_ = 0;             // ile jego słów już padło
+    bool scroll_to_line_ = false;
 };
 
 }  // namespace livesubs::gui

@@ -38,7 +38,7 @@ std::expected<RunStats, std::string> with_source(const InputSpec& input, F&& f) 
                           [&](const FileInput& in) -> std::expected<RunStats, std::string> {
                               auto source = FileSource::open(in);
                               if (!source) return std::unexpected(source.error());
-                              return f(*source, in.realtime);
+                              return f(*source, false);
                           },
                           [&](const auto& device) -> std::expected<RunStats, std::string> {
                               auto source = LiveSource::open(InputSpec{device});

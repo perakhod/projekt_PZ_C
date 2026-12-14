@@ -63,7 +63,7 @@ TEST_CASE("recognises the model's test recordings", "[integration]") {
     const auto wav = dir / "test_wavs" / first_line.substr(0, space);
     const auto reference = text::split_words(lower(first_line.substr(space + 1)));
 
-    auto source = FileSource::open({wav, false});
+    auto source = FileSource::open({wav});
     REQUIRE(source.has_value());
     std::vector<float> buf(kSampleRate / 10);
     std::vector<std::string> hyp;

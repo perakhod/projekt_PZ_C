@@ -6,6 +6,8 @@
 #include <format>
 #include <fstream>
 #include <map>
+#include <ranges>
+#include <span>
 
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
@@ -37,6 +39,7 @@ constexpr const char* kIconMic = "\uE720";
 constexpr const char* kIconFile = "\uE8E5";
 constexpr const char* kIconPlay = "\uE768";
 constexpr const char* kIconStop = "\uE71A";
+constexpr const char* kIconPause = "\uE769";
 constexpr const char* kIconSave = "\uE74E";
 constexpr const char* kIconCopy = "\uE8C8";
 constexpr const char* kIconClear = "\uE74D";
@@ -252,7 +255,6 @@ App::App(HWND hwnd, float scale, Fonts fonts, std::optional<std::filesystem::pat
     if (start_file) {
         source_ = 2;
         file_path_ = start_file->string();
-        realtime_ = true;  // jak odtwarzanie: tekst pojawia się w tempie mowy
         autostart_ = true;
     }
 }
@@ -283,7 +285,6 @@ void App::load_settings() {
     };
     flag("overlay", overlay_);
     flag("refine", refine_);
-    flag("realtime", realtime_);
     if (const auto it = kv.find("file"); it != kv.end()) file_path_ = it->second;
     if (const auto it = kv.find("model"); it != kv.end() && std::filesystem::exists(std::filesystem::path{it->second} / "tokens.txt")) {
         model_dir_ = it->second;
@@ -298,7 +299,7 @@ void App::save_settings() const {
     std::ofstream out{path};
     out << "source=" << source_ << "\npause=" << pause_ << "\nthreads=" << threads_ << "\nfont_px=" << font_px_
         << "\nlines=" << lines_ << "\noverlay=" << overlay_ << "\nrefine=" << refine_
-        << "\nrealtime=" << realtime_ << "\nfile=" << file_path_ << "\nmodel=" << model_dir_ << '\n';
+        << "\nfile=" << file_path_ << "\nmodel=" << model_dir_ << '\n';
 }
 
 void App::refresh_devices() {
@@ -343,6 +344,7 @@ void App::check_model() {
 // ── klatka ───────────────────────────────────────────────────────────────────
 
 void App::frame() {
+    playback_tick();
     if (ImGui::Shortcut(ImGuiKey_F1, ImGuiInputFlags_RouteGlobal)) show_help_ = true;
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, ImGuiInputFlags_RouteGlobal)) save_subtitles();
 
@@ -430,8 +432,7 @@ void App::settings_panel() {
         if (ImGui::Button("Wybierz…", ImVec2(bw, 0))) {
             if (const auto p = choose_audio_file(hwnd_)) file_path_ = p->string();
         }
-        toggle_row("realtime", "W tempie odtwarzania",
-                   realtime_ ? "tekst pojawia się w tempie mowy" : "wyłączone: najszybciej, jak się da", &realtime_);
+        ImGui::TextColored(kMuted, "Po rozpoznaniu: „Odtwórz z napisami” po prawej.");
     }
     ImGui::Dummy(ImVec2{0, gap});
 
@@ -587,10 +588,13 @@ void App::transcript_panel() {
     ImGui::SetItemTooltip("Kopiuj cały tekst do schowka");
     ImGui::SameLine();
     if (tool_button(kIconClear, "Wyczyść")) {
+        stop_playback();
+        recognized_file_.clear();
         engine_.clear();
         notice_.clear();
     }
     if (!notice_.empty()) ImGui::TextColored(kAccent, "%s", notice_.c_str());
+    playback_bar();
     ImGui::Separator();
 
     ImGui::BeginChild("lines", ImVec2{0, 0}, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
@@ -605,14 +609,22 @@ void App::transcript_panel() {
         if (ImGui::BeginTable("text", 2, ImGuiTableFlags_None)) {
             ImGui::TableSetupColumn("czas", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("00:00:00").x);
             ImGui::TableSetupColumn("tekst", ImGuiTableColumnFlags_WidthStretch);
-            for (const auto& line : v.lines) {
+            for (std::size_t i = 0; i < v.lines.size(); ++i) {
+                const auto& line = v.lines[i];
+                const bool now_playing = player_ && i == play_line_;
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
                 ImGui::PushFont(nullptr, kTextSize * 0.72f);
-                ImGui::TextColored(kMuted, "%s", line.words.front().start.clock().c_str());
+                ImGui::TextColored(now_playing ? kHighlight : kMuted, "%s", line.words.front().start.clock().c_str());
                 ImGui::PopFont();
                 ImGui::TableNextColumn();
+                if (now_playing) ImGui::PushStyleColor(ImGuiCol_Text, kHighlight);
                 ImGui::TextWrapped("%s", line.text.c_str());
+                if (now_playing) {
+                    ImGui::PopStyleColor();
+                    if (scroll_to_line_) ImGui::SetScrollHereY(0.4f);
+                    scroll_to_line_ = false;
+                }
             }
             if (v.partial != live_text_) {
                 live_text_ = v.partial;
@@ -698,6 +710,8 @@ void App::status_bar() {
 // ── działania ────────────────────────────────────────────────────────────────
 
 void App::start() {
+    stop_playback();
+    recognized_file_ = source_ == 2 ? std::filesystem::path{file_path_} : std::filesystem::path{};
     EngineConfig cfg;
     const auto device = device_ < 0 ? std::nullopt : std::optional<std::size_t>{static_cast<std::size_t>(device_)};
     switch (source_) {
@@ -708,12 +722,12 @@ void App::start() {
                 notice_ = "Wybierz plik z nagraniem";
                 return;
             }
-            cfg.input = FileInput{file_path_, realtime_};
+            cfg.input = FileInput{file_path_};
     }
     cfg.model_dir = model_dir_;
     cfg.threads = threads_;
     cfg.pause = pause_;
-    cfg.overlay = overlay_;
+    cfg.overlay = overlay_ && source_ != 2;  // plik rozpoznawany szybciej niż mowa: napisy nad filmem przy odtwarzaniu
     cfg.refine = refine_ && refine_available_;
     cfg.overlay_options = {font_px_, lines_, std::chrono::milliseconds{4000}};
     notice_.clear();
@@ -751,6 +765,102 @@ void App::copy_text() {
     notice_ = all.empty() ? "Nie ma jeszcze tekstu" : "Skopiowano do schowka";
 }
 
+// ── odtwarzanie pliku z napisami ─────────────────────────────────────────────
+
+void App::playback_bar() {
+    const bool has_text = engine_.read([](const EngineView& v) { return !v.lines.empty(); });
+    if (recognized_file_.empty() || !has_text || engine_.busy()) return;
+    const bool playing = player_ && player_->playing();
+    if (tool_button(playing ? kIconPause : kIconPlay, playing ? "Pauza" : "Odtwórz z napisami")) {
+        if (playing) {
+            player_->pause();
+        } else {
+            start_playback();
+        }
+    }
+    if (!player_) {
+        ImGui::SetItemTooltip("Odtwarza plik na głośnikach; napisy pojawiają się razem ze słowami");
+        return;
+    }
+    ImGui::SameLine();
+    if (tool_button(kIconStop, "Stop")) {
+        stop_playback();
+        return;
+    }
+    ImGui::SameLine();
+    const auto length = static_cast<float>(player_->duration().count());
+    float at = drag_seconds_.value_or(static_cast<float>(player_->position().seconds()));
+    const auto shown = std::format("{} / {}", Timecode::from_seconds(at).clock(), Timecode::from_seconds(length).clock());
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    ImGui::SliderFloat("##position", &at, 0.0f, length, shown.c_str(), ImGuiSliderFlags_NoInput);
+    if (ImGui::IsItemActive()) drag_seconds_ = at;
+    if (ImGui::IsItemDeactivated()) {
+        seek_playback(Timecode::from_seconds(at));
+        drag_seconds_.reset();
+    }
+}
+
+void App::start_playback() {
+    if (!player_) {
+        auto opened = Player::open(recognized_file_);
+        if (!opened) {
+            notice_ = opened.error();
+            return;
+        }
+        player_.emplace(std::move(*opened));
+    }
+    if (player_->finished()) seek_playback(Timecode{});
+    if (overlay_ && !player_overlay_) {
+        if (auto opened = Overlay::open({font_px_, lines_, std::chrono::milliseconds{4000}})) {
+            player_overlay_.emplace(std::move(*opened));
+        } else {
+            notice_ = opened.error();
+        }
+    }
+    player_->play();
+}
+
+void App::stop_playback() {
+    player_.reset();
+    player_overlay_.reset();
+    drag_seconds_.reset();
+    play_line_ = kNoLine;
+    play_words_ = 0;
+}
+
+void App::seek_playback(Timecode at) {
+    player_->seek(at);
+    // napisy nad filmem od nowa: po przewinięciu wstecz stare zdania nie mogą zostać
+    if (player_overlay_) {
+        player_overlay_.reset();
+        if (auto opened = Overlay::open({font_px_, lines_, std::chrono::milliseconds{4000}})) player_overlay_.emplace(std::move(*opened));
+    }
+    play_line_ = kNoLine;
+    play_words_ = 0;
+}
+
+/** Co klatkę: zdanie i słowa, które padły do chwili odtwarzania, trafiają na ekran. */
+void App::playback_tick() {
+    if (!player_) return;
+    if (player_->finished()) player_->pause();
+    const auto at = player_->position();
+    engine_.read([&](const EngineView& v) {
+        const auto next = std::ranges::upper_bound(v.lines, at, {}, [](const Line& l) { return l.words.front().start; });
+        if (next == v.lines.begin()) return;
+        const auto line = static_cast<std::size_t>(next - v.lines.begin()) - 1;
+        const auto words = spoken_words(v.lines[line].words, at);
+        if (line == play_line_ && words == play_words_) return;
+        if (player_overlay_) {
+            if (play_line_ != kNoLine && play_line_ < line) player_overlay_->show_final(v.lines[play_line_].text);
+            const auto said = std::span{v.lines[line].words}.first(words);
+            player_overlay_->show_partial(text::join(said | std::views::transform(&Word::text), " "));
+        }
+        scroll_to_line_ = line != play_line_;
+        play_line_ = line;
+        play_words_ = words;
+    });
+}
+
 // ── pomoc ────────────────────────────────────────────────────────────────────
 
 void App::help_window() {
@@ -776,6 +886,8 @@ void App::help_window() {
                "po pauzie staje się zwykłym wierszem z czasem.");
         bullet("„Zatrzymaj” kończy (ostatnie zdanie zostaje domknięte). „Zapisz” (Ctrl+S) zapisuje napisy jako "
                "SRT, WebVTT albo TXT; SRT można dołączyć do filmu np. w VLC.");
+        bullet("Plik audio jest rozpoznawany najszybciej, jak się da. Potem „Odtwórz z napisami” (po prawej) odtwarza "
+               "go na głośnikach, a napisy – nad filmem i w oknie – pojawiają się razem ze słowami. Suwak przewija.");
         section("Gdy coś nie działa");
         bullet("Brak tekstu przy „dźwięku komputera”: w ustawieniach zaawansowanych wybierz urządzenie, na którym "
                "naprawdę gra dźwięk (przycisk Odśwież po podłączeniu słuchawek).");

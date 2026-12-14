@@ -74,3 +74,13 @@ TEST_CASE("writes SRT, WebVTT and text", "[subtitles][formats]") {
           "00:01:00.000 --> 00:01:01.000\nTwo\nlines\n\n");
     CHECK(txt.str() == "[0:01] Hello there\n[1:00] Two lines\n");
 }
+
+// odtwarzanie pliku: na ekranie tylko słowa, które już padły
+TEST_CASE("only words already spoken are shown during playback", "[subtitles][playback]") {
+    const std::vector<Word> words{{"Hello", "00:00:01,000"_tc, "00:00:01,400"_tc},
+                                  {"there.", "00:00:01,500"_tc, "00:00:02,000"_tc}};
+    CHECK(spoken_words(words, "00:00:00,900"_tc) == 0);
+    CHECK(spoken_words(words, "00:00:01,000"_tc) == 1);
+    CHECK(spoken_words(words, "00:00:01,499"_tc) == 1);
+    CHECK(spoken_words(words, "00:00:05,000"_tc) == 2);
+}

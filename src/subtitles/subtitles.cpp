@@ -75,6 +75,10 @@ std::vector<Cue> make_cues(std::span<const Word> words, const CueLimits& limits)
     return cues;
 }
 
+std::size_t spoken_words(std::span<const Word> words, Timecode at) {
+    return static_cast<std::size_t>(std::ranges::upper_bound(words, at, {}, &Word::start) - words.begin());
+}
+
 // ── formaty ─────────────────────────────────────────────────────────────────
 
 void SrtFormat::cue(std::ostream& os, std::size_t index, const Cue& c) const {

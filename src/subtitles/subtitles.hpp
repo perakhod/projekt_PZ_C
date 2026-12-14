@@ -57,6 +57,9 @@ struct CueLimits {
 /** Podział słów jednej wypowiedzi na bloki napisów mieszczące się w limitach. */
 [[nodiscard]] std::vector<Cue> make_cues(std::span<const Word> words, const CueLimits& limits = {});
 
+/** Ile słów zdania już padło w chwili `at` (słowa w kolejności czasu). */
+[[nodiscard]] std::size_t spoken_words(std::span<const Word> words, Timecode at);
+
 // ── formaty plików ──────────────────────────────────────────────────────────
 
 /** Format pliku napisów: nagłówek i zapis jednego bloku. */

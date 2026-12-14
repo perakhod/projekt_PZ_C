@@ -50,13 +50,17 @@ danych; pobiera je `build.bat` (albo `pobierz_modele.bat` w gotowej paczce).
 ## Użycie
 
 1. **Skąd jest dźwięk?** – dźwięk komputera (np. film w przeglądarce), mikrofon
-   albo plik audio (WAV / MP3 / FLAC; najszybciej, jak się da, albo w tempie
-   odtwarzania).
+   albo plik audio (WAV / MP3 / FLAC).
 2. **Gdzie pokazać napisy?** – „Nad filmem”: napisy na wierzchu wszystkich
    okien, także na pełnym ekranie. Tekst zawsze widać też w oknie programu.
 3. **Dokładnie czy szybko?** – „Najdokładniej” (dwa modele) albo
    „Najszybciej” (tylko model strumieniowy: mniej pracy procesora, więcej błędów).
 4. **Rozpocznij** / **Zatrzymaj**.
+
+Plik audio jest rozpoznawany najszybciej, jak się da. Potem **Odtwórz z
+napisami** odtwarza go na głośnikach, a napisy (nad filmem i w oknie, z
+wyróżnionym bieżącym zdaniem) pojawiają się dokładnie razem ze słowami –
+już poprawione przez dokładny model. Pauza, stop i suwak do przewijania.
 
 Gotowy tekst: **Zapisz** (Ctrl+S) jako SRT, WebVTT albo TXT, **Kopiuj** do
 schowka. „Ustawienia zaawansowane”: urządzenie dźwięku, model strumieniowy
@@ -103,7 +107,7 @@ Kod w `src/` jest podzielony na moduły według przeznaczenia:
 
 | Moduł | Co robi | Korzysta z |
 |---|---|---|
-| `audio/` | dźwięk komputera, mikrofon albo plik → próbki 16 kHz mono; kolejka bez blokad (Boost.Lockfree); wzmocnienie cichego dźwięku | `subtitles/` |
+| `audio/` | dźwięk komputera, mikrofon albo plik → próbki 16 kHz mono; kolejka bez blokad (Boost.Lockfree); wzmocnienie cichego dźwięku; odtwarzanie pliku | `subtitles/` |
 | `recognition/` | modele mowy (sherpa-onnx), drugie przejście Parakeet, pętla źródło → rozpoznawanie → odbiorcy | `audio/`, `subtitles/` |
 | `subtitles/` | słowa z czasem, bloki napisów, zapis SRT / VTT / TXT, kod czasu, obróbka tekstu | – |
 | `overlay/` | napisy nad filmem: układ roll-up z karaoke, przezroczyste okno Direct2D | `subtitles/` |
@@ -138,10 +142,10 @@ wracają też krótkie „yeah”, „okay”) jest rozpoznane jeszcze raz.
 
 ## Testy
 
-21 testów (Catch2) w `tests/`, po kilka na każdą część programu:
+22 testy (Catch2) w `tests/`, po kilka na każdą część programu:
 
 * **czas i tekst** – literał `_tc` sprawdzany przy kompilacji, formatowanie czasu, podział na słowa, wielkie litery;
-* **napisy** – słowa z tokenów modelu, długość bloków, zapis SRT / WebVTT / TXT;
+* **napisy** – słowa z tokenów modelu, długość bloków, zapis SRT / WebVTT / TXT, słowa zgrane z odtwarzaniem pliku;
 * **kolejka dźwięku** – kolejność próbek, dwa wątki naraz;
 * **wzmocnienie dźwięku komputera** – cicha mowa podniesiona, głośna bez zmian, bez przesterowania po ciszy;
 * **RAII** – uchwyt z biblioteki C zwolniony dokładnie raz;

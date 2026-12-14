@@ -187,11 +187,8 @@ struct FileSource::Impl {
     ma_decoder decoder{};
     bool ok = false;
     bool at_end = false;
-    bool realtime = false;
     std::string name;
-    std::uint64_t frames_read = 0;
     ma_uint64 length = 0;
-    std::chrono::steady_clock::time_point started{};
 
     ~Impl() {
         if (ok) ma_decoder_uninit(&decoder);
@@ -215,7 +212,6 @@ std::expected<FileSource, std::string> FileSource::open(const FileInput& input) 
                                            input.path.string(), ma_result_description(r)));
     }
     impl->ok = true;
-    impl->realtime = input.realtime;
     impl->name = input.path.filename().string();
     ma_decoder_get_length_in_pcm_frames(&impl->decoder, &impl->length);
     return FileSource{std::move(impl)};
@@ -224,16 +220,8 @@ std::expected<FileSource, std::string> FileSource::open(const FileInput& input) 
 std::size_t FileSource::read(std::span<float> buffer) {
     auto& d = *impl_;
     if (d.at_end) return 0;
-    if (d.realtime) {
-        // nie wyprzedzaj zegara: próbka nr n jest dostępna po n / 16000 s
-        if (d.frames_read == 0) d.started = std::chrono::steady_clock::now();
-        const auto due = d.started + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                                         Seconds{static_cast<double>(d.frames_read) / kSampleRate});
-        std::this_thread::sleep_until(due);
-    }
     ma_uint64 got = 0;
     const auto r = ma_decoder_read_pcm_frames(&d.decoder, buffer.data(), buffer.size(), &got);
-    d.frames_read += got;
     if (r != MA_SUCCESS || got == 0) d.at_end = true;
     return static_cast<std::size_t>(got);
 }
@@ -241,5 +229,86 @@ std::size_t FileSource::read(std::span<float> buffer) {
 bool FileSource::finished() const { return impl_->at_end; }
 std::string FileSource::name() const { return std::format("plik {}", impl_->name); }
 Seconds FileSource::duration() const { return Seconds{static_cast<double>(impl_->length) / kSampleRate}; }
+
+// ── odtwarzanie ──────────────────────────────────────────────────────────────
+
+struct Player::Impl {
+    ma_decoder decoder{};
+    ma_device device{};
+    bool decoder_ok = false;
+    bool device_ok = false;
+    bool playing = false;
+    ma_uint64 length = 0;
+    std::atomic<ma_uint64> frame{0};  // pisane w wątku dźwięku
+    std::atomic<bool> at_end{false};
+
+    ~Impl() {
+        if (device_ok) ma_device_uninit(&device);
+        if (decoder_ok) ma_decoder_uninit(&decoder);
+    }
+};
+
+Player::Player(std::unique_ptr<Impl> impl) : impl_{std::move(impl)} {}
+Player::Player(Player&&) noexcept = default;
+Player& Player::operator=(Player&&) noexcept = default;
+Player::~Player() = default;
+
+std::expected<Player, std::string> Player::open(const std::filesystem::path& path) {
+    auto impl = std::make_unique<Impl>();
+    const ma_decoder_config dcfg = ma_decoder_config_init(ma_format_f32, 0, 0);  // kanały i częstotliwość z pliku
+    if (const auto r = ma_decoder_init_file_w(path.wstring().c_str(), &dcfg, &impl->decoder); r != MA_SUCCESS) {
+        return std::unexpected(ma_error(std::format("nie można odczytać pliku '{}'", path.filename().string()), r));
+    }
+    impl->decoder_ok = true;
+    ma_decoder_get_length_in_pcm_frames(&impl->decoder, &impl->length);
+
+    ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
+    cfg.playback.format = ma_format_f32;
+    cfg.playback.channels = impl->decoder.outputChannels;
+    cfg.sampleRate = impl->decoder.outputSampleRate;
+    cfg.pUserData = impl.get();
+    cfg.dataCallback = [](ma_device* device, void* out, const void*, ma_uint32 count) {
+        auto& d = *static_cast<Impl*>(device->pUserData);
+        ma_uint64 got = 0;
+        ma_decoder_read_pcm_frames(&d.decoder, out, count, &got);  // reszta bufora: cisza
+        d.frame += got;
+        if (got < count) d.at_end = true;
+    };
+    if (const auto r = ma_device_init(nullptr, &cfg, &impl->device); r != MA_SUCCESS) {
+        return std::unexpected(ma_error("nie można otworzyć wyjścia dźwięku", r));
+    }
+    impl->device_ok = true;
+    return Player{std::move(impl)};
+}
+
+void Player::play() {
+    auto& d = *impl_;
+    if (d.at_end) seek(Timecode{});
+    if (!d.playing && ma_device_start(&d.device) == MA_SUCCESS) d.playing = true;
+}
+
+void Player::pause() {
+    auto& d = *impl_;
+    if (d.playing) ma_device_stop(&d.device);  // czeka, aż wątek dźwięku skończy
+    d.playing = false;
+}
+
+void Player::seek(Timecode at) {
+    auto& d = *impl_;
+    const bool was_playing = d.playing && !d.at_end;
+    pause();
+    const auto frame = std::min(static_cast<ma_uint64>(at.seconds() * d.decoder.outputSampleRate), d.length);
+    ma_decoder_seek_to_pcm_frame(&d.decoder, frame);
+    d.frame = frame;
+    d.at_end = false;
+    if (was_playing) play();
+}
+
+bool Player::playing() const { return impl_->playing && !impl_->at_end; }
+bool Player::finished() const { return impl_->at_end; }
+Timecode Player::position() const {
+    return Timecode::from_seconds(static_cast<double>(impl_->frame) / impl_->decoder.outputSampleRate);
+}
+Seconds Player::duration() const { return Seconds{static_cast<double>(impl_->length) / impl_->decoder.outputSampleRate}; }
 
 }  // namespace livesubs

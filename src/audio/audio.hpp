@@ -1,11 +1,12 @@
 #pragma once
 // Źródła dźwięku: to, co gra komputer (WASAPI loopback), mikrofon, plik.
 // Każde daje próbki float, mono, 16 kHz (tak jak oczekuje model); zamianę
-// formatu i częstotliwości wykonuje miniaudio.
+// formatu i częstotliwości wykonuje miniaudio. Player odtwarza plik na
+// głośnikach (napisy do rozpoznanego pliku).
 //
 // Zagadnienia C++: std::variant (InputSpec) + std::visit z „overloaded”
 // (szablon o zmiennej liczbie argumentów), koncept SampleSource,
-// std::expected, std::chrono (odtwarzanie pliku w czasie rzeczywistym).
+// std::expected, std::atomic (pozycja odtwarzania z wątku dźwięku).
 
 #include <chrono>
 #include <concepts>
@@ -37,7 +38,6 @@ struct MicrophoneInput {
 /** Plik WAV / MP3 / FLAC. */
 struct FileInput {
     std::filesystem::path path;
-    bool realtime = false;  // w tempie odtwarzania zamiast najszybciej, jak się da
 };
 
 using InputSpec = std::variant<LoopbackInput, MicrophoneInput, FileInput>;
@@ -112,5 +112,29 @@ private:
 };
 
 static_assert(SampleSource<LiveSource> && SampleSource<FileSource>);
+
+/** Odtwarzanie pliku na domyślnym wyjściu dźwięku; pozycja do zgrania napisów. */
+class Player {
+public:
+    static std::expected<Player, std::string> open(const std::filesystem::path& path);
+
+    Player(Player&&) noexcept;
+    Player& operator=(Player&&) noexcept;
+    ~Player();
+
+    /** Odtwarza (od początku, jeśli plik się skończył). */
+    void play();
+    void pause();
+    void seek(Timecode at);
+    [[nodiscard]] bool playing() const;
+    [[nodiscard]] bool finished() const;
+    [[nodiscard]] Timecode position() const;
+    [[nodiscard]] Seconds duration() const;
+
+private:
+    struct Impl;
+    explicit Player(std::unique_ptr<Impl> impl);
+    std::unique_ptr<Impl> impl_;
+};
 
 }  // namespace livesubs

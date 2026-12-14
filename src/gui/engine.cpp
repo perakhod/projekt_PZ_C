@@ -125,7 +125,7 @@ void Engine::work(std::stop_token stop, EngineConfig config) {
             v.state = EngineState::running;
             v.source_name = source.name();
             if constexpr (is_file) {
-                v.message = live ? "Odtwarzanie pliku" : "Rozpoznawanie pliku";
+                v.message = "Rozpoznawanie pliku";
                 v.duration = source.duration();
             } else {
                 v.message = "Słucham";
@@ -143,8 +143,7 @@ void Engine::work(std::stop_token stop, EngineConfig config) {
     });
     if (!result) return fail(result.error());
 
-    const auto* file = std::get_if<FileInput>(&config.input);
-    const bool fast = file && !file->realtime;  // plik najszybciej, jak się da: pokaż szybkość
+    const bool fast = std::holds_alternative<FileInput>(config.input);  // plik najszybciej, jak się da: pokaż szybkość
     update([&](EngineView& v) {
         v.state = EngineState::finished;
         v.message = std::format("Zakończono: {:.0f} s dźwięku, {}", result->audio.count(),
