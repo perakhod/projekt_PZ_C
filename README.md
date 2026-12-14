@@ -71,17 +71,19 @@ uruchomieniu (np. upuszczony na ikonę programu) jest od razu rozpoznawany.
 
 ## Porównanie modeli
 
-Każda konfiguracja przeszła przez sześć publicznych zbiorów angielskiej mowy z
-ręczną transkrypcją (audiobooki, Parlament Europejski, zebrania,
-telekonferencje, różne nagrania; 3,3 h, 30 454 słowa).
+W programie są trzy szybkie modele strumieniowe do wyboru („Ustawienia
+zaawansowane”), które wypisują słowa od razu, i jeden dokładny model,
+Parakeet Ultra, który poprawia ich tekst („Najdokładniej”). Każde ustawienie
+przeszło przez sześć publicznych zbiorów angielskiej mowy z ręczną
+transkrypcją (audiobooki, Parlament Europejski, zebrania, telekonferencje,
+różne nagrania; 3,3 h, 30 454 słowa).
 
 | Model | Słowo na ekranie po | Procesor w czasie filmu | Błędne słowa |
 |---|---|---|---|
 | FastConformer 480 ms | 0,9 s | 18 % | 17,8 % |
 | FastConformer 80 ms | 0,6 s | 53 % | 16,6 % |
-| k2 Zipformer | 0,8 s | 25 % | 30,0 % |
-| FastConformer + Parakeet v2 | 0,9 s, poprawione do 1 s później | 63 % | 11,4 % |
-| **FastConformer + Parakeet Ultra (domyślnie)** | **0,9 s, poprawione do 1 s później** | **62 %** | **10,6 %** |
+| Zipformer | 0,8 s | 25 % | 30,0 % |
+| **FastConformer 480 ms + Parakeet Ultra (domyślnie)** | **0,9 s, poprawione do 1 s później** | **62 %** | **10,6 %** |
 
 * **Słowo na ekranie po** – ile sekund od początku wypowiedzianego słowa do
   chwili, gdy widać je w napisach (mediana).
@@ -92,8 +94,8 @@ telekonferencje, różne nagrania; 3,3 h, 30 454 słowa).
   dodanych (WER, średnio na sześciu zbiorach).
 
 Domyślnie: FastConformer 480 ms + Parakeet Ultra – prawie o połowę mniej
-błędów przy tej samej szybkości napisów. Zipformer odrzucony: na swobodnej
-rozmowie myli się dwa razy częściej. Sprawdzone i odrzucone także: karta
+błędów przy tej samej szybkości napisów. Zipformer jest do wyboru, ale na
+swobodnej rozmowie myli się dwa razy częściej. Sprawdzone i odrzucone także: karta
 graficzna (DirectML; na żywo bez widocznej różnicy, a wymagała własnej
 kompilacji sherpa-onnx) i strumieniowy Parakeet Unified (wolniejszy niż czas
 rzeczywisty). Szczegóły i wyniki dla każdego zbioru:
@@ -153,9 +155,11 @@ wracają też krótkie „yeah”, „okay”) jest rozpoznane jeszcze raz.
 * **pętla programu i drugie przejście** – z atrapami modeli: tekst trafia do wszystkich odbiorców, zatrzymanie domyka zdanie, drugi model poprawia zdanie (także na żywo);
 * **prawdziwy model** na nagraniu z jego archiwum.
 
-```bat
-ctest --preset windows-release
+```powershell
+.\test.bat
 ```
+
+Każdy test osobno, z wynikiem (Passed / Failed). Testy buduje `build.bat`.
 
 ## Ograniczenia
 
