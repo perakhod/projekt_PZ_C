@@ -93,32 +93,13 @@ void TxtFormat::cue(std::ostream& os, std::size_t, const Cue& c) const {
     os << '[' << c.start.clock() << "] " << one_line << '\n';
 }
 
-std::expected<AnyFormat, std::string> format_from_name(std::string_view name) {
-    if (name == "srt") return SrtFormat{};
-    if (name == "vtt") return VttFormat{};
-    if (name == "txt") return TxtFormat{};
-    return std::unexpected(std::format("nieznany format napisów '{}' (srt, vtt, txt)", name));
-}
-
 std::expected<AnyFormat, std::string> format_from_path(const std::filesystem::path& path) {
     auto ext = path.extension().string();
-    if (ext.empty()) return std::unexpected(std::format("plik '{}' nie ma rozszerzenia; podaj --format", path.string()));
     std::ranges::transform(ext, ext.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-    return format_from_name(std::string_view{ext}.substr(1));
-}
-
-std::expected<SubtitleFile, std::string> SubtitleFile::open(const std::filesystem::path& path, AnyFormat format) {
-    auto out = std::make_unique<std::ofstream>(path, std::ios::binary | std::ios::trunc);
-    if (!*out) return std::unexpected(std::format("nie można utworzyć pliku '{}'", path.string()));
-    std::visit([&](const auto& f) { f.header(*out); }, format);
-    out->flush();
-    return SubtitleFile{path, std::move(out), format};
-}
-
-void SubtitleFile::write(const Cue& cue) {
-    std::visit([&](const auto& f) { f.cue(*out_, index_, cue); }, format_);
-    ++index_;
-    out_->flush();
+    if (ext == SrtFormat::extension) return SrtFormat{};
+    if (ext == VttFormat::extension) return VttFormat{};
+    if (ext == TxtFormat::extension) return TxtFormat{};
+    return std::unexpected(std::format("nieznany format napisów '{}' (.srt, .vtt, .txt)", path.filename().string()));
 }
 
 }  // namespace livesubs

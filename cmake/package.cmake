@@ -47,7 +47,7 @@ if(VARIANT MATCHES "^models")
     return()
 endif()
 set(BIN "${ROOT}/build/${VARIANT}")
-if(NOT EXISTS "${BIN}/livesubs-gui.exe" OR NOT EXISTS "${BIN}/livesubs.exe")
+if(NOT EXISTS "${BIN}/livesubs-gui.exe")
     message(FATAL_ERROR "Brak programów w ${BIN}: najpierw build.bat")
 endif()
 
@@ -62,7 +62,7 @@ file(REMOVE_RECURSE "${STAGE}" "${ROOT}/dist/${NAME}.zip")
 file(MAKE_DIRECTORY "${OUT}/licencje")
 
 # programy i biblioteki, których używają (bez bibliotek systemu Windows)
-set(EXES "${BIN}/livesubs.exe" "${BIN}/livesubs-gui.exe")
+set(EXES "${BIN}/livesubs-gui.exe")
 file(GET_RUNTIME_DEPENDENCIES
     EXECUTABLES ${EXES}
     DIRECTORIES "${BIN}"

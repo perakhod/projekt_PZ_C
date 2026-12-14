@@ -1,7 +1,6 @@
 #pragma once
-// Wspólne dla wersji konsolowej i okienkowej (modele wczytuje load_models z
-// recognizer.hpp): jedno albo dwa przejścia, otwarcie źródła dźwięku. Każda
-// wersja dokłada tylko swoich odbiorców (terminal, plik, okno, napisy).
+// Sesja rozpoznawania (modele wczytuje load_models z recognizer.hpp): jedno
+// albo dwa przejścia, otwarcie źródła dźwięku.
 //
 // Zagadnienia C++: std::expected, szablony z lambdami generycznymi (rodzaj
 // źródła i liczba przejść znane w czasie kompilacji), std::visit,

@@ -20,7 +20,6 @@ option(LIVESUBS_BUILD_TESTS "Buduj testy jednostkowe (Catch2)" ON)
 # sherpa-onnx (rozpoznawanie mowy) i miniaudio (dźwięk): cmake/Dependencies.cmake
 # Boost i Catch2: menedżer pakietów vcpkg (vcpkg.json)
 include(cmake/Dependencies.cmake)
-find_package(boost_program_options CONFIG REQUIRED)
 find_package(boost_lockfree CONFIG REQUIRED)
 
 # ── wspólne ustawienia kompilatora ──────────────────────────────────────────
@@ -34,11 +33,9 @@ configure_file(src/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/version.
 add_library(livesubs_core STATIC
     src/audio.cpp
     src/captions.cpp
-    src/cli.cpp
     src/miniaudio_impl.cpp
     src/recognizer.cpp
     src/subtitles.cpp
-    src/terminal.cpp
     src/text.cpp
     src/timecode.cpp
     src/overlay_win32.cpp
@@ -48,15 +45,10 @@ target_include_directories(livesubs_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(livesubs_core
-    PUBLIC  Boost::program_options Boost::lockfree sherpa_onnx::c_api
+    PUBLIC  Boost::lockfree sherpa_onnx::c_api
     PRIVATE miniaudio livesubs_warnings)
 
-# ── program ─────────────────────────────────────────────────────────────────
-add_executable(livesubs src/main.cpp src/utf8.manifest)
-target_link_libraries(livesubs PRIVATE livesubs_core livesubs_warnings)
-livesubs_copy_runtime(livesubs)
-
-# ── wersja okienkowa: Dear ImGui + Direct3D 11 ─────────────────────────────
+# ── program: okno Dear ImGui + Direct3D 11 ──────────────────────────────────
 # Dear ImGui (MIT), https://github.com/ocornut/imgui
 FetchContent_Declare(imgui
     URL https://github.com/ocornut/imgui/archive/refs/tags/v1.92.9b.tar.gz

@@ -11,7 +11,6 @@ include(Catch)
 add_executable(livesubs_tests
     test_auto_gain.cpp
     test_captions.cpp
-    test_cli.cpp
     test_handle.cpp
     test_integration.cpp
     test_pipeline.cpp

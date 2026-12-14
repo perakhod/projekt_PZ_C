@@ -2,15 +2,13 @@
 // Napisy: słowa z czasem -> bloki napisów (cue) -> plik SRT / WebVTT / tekst.
 //
 // Zagadnienia C++: koncepty (SubtitleFormat), std::variant + std::visit
-// (format wybierany w czasie działania), std::expected (błędy otwarcia
+// (format wybierany w czasie działania), std::expected (nieznany format
 // pliku), porównywanie (operator<=> dla Word i Cue), std::span.
 
 #include <concepts>
 #include <cstddef>
 #include <expected>
 #include <filesystem>
-#include <fstream>
-#include <memory>
 #include <ostream>
 #include <span>
 #include <string>
@@ -92,39 +90,15 @@ static_assert(SubtitleFormat<SrtFormat> && SubtitleFormat<VttFormat> && Subtitle
 
 using AnyFormat = std::variant<SrtFormat, VttFormat, TxtFormat>;
 
-/** Format z nazwy ("srt", "vtt", "txt"). */
-[[nodiscard]] std::expected<AnyFormat, std::string> format_from_name(std::string_view name);
 /** Format z rozszerzenia pliku. */
 [[nodiscard]] std::expected<AnyFormat, std::string> format_from_path(const std::filesystem::path& path);
 
-/** Cały plik naraz (np. w testach). */
+/** Cały plik naraz. */
 template <SubtitleFormat F>
 void write_all(std::ostream& os, const F& format, std::span<const Cue> cues) {
     format.header(os);
     std::size_t index = 1;
     for (const auto& c : cues) format.cue(os, index++, c);
 }
-
-/**
- * Zapis na bieżąco: każdy blok trafia do pliku od razu (opróżnienie bufora),
- * więc plik jest poprawny także po przerwaniu programu.
- */
-class SubtitleFile {
-public:
-    static std::expected<SubtitleFile, std::string> open(const std::filesystem::path& path, AnyFormat format);
-
-    void write(const Cue& cue);
-    [[nodiscard]] std::size_t count() const { return index_ - 1; }
-    [[nodiscard]] const std::filesystem::path& path() const { return path_; }
-
-private:
-    SubtitleFile(std::filesystem::path path, std::unique_ptr<std::ofstream> out, AnyFormat format)
-        : path_{std::move(path)}, out_{std::move(out)}, format_{format} {}
-
-    std::filesystem::path path_;
-    std::unique_ptr<std::ofstream> out_;
-    AnyFormat format_;
-    std::size_t index_ = 1;
-};
 
 }  // namespace livesubs

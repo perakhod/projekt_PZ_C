@@ -3,7 +3,7 @@
 // (Recognizer) daje tekst na żywo i koniec zdania; drugie przejście (Refiner)
 // rozpoznaje zakończone zdanie jeszcze raz, w całości, dokładniejszym modelem
 // nie-strumieniowym Parakeet (mniej błędów, interpunkcja, wielkie litery).
-// load_models wczytuje oba dla wersji konsolowej i okienkowej.
+// load_models wczytuje oba.
 //
 // Zagadnienia C++: RAII dla uchwytów z C (unique_ptr z deleterem podanym
 // jako parametr szablonu `auto`), metaprogramowanie i cechy typów
@@ -90,13 +90,6 @@ struct RecognizerOptions {
 
 /** Nazwa katalogu domyślnego modelu (FastConformer 480 ms, int8). */
 inline constexpr std::string_view kDefaultModel = "sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8";
-/**
- * Ten sam model z wyprzedzeniem 80 ms: słowo pojawia się ok. 0,24 s wcześniej
- * (mediana 0,66 zamiast 0,90 s od początku słowa), na rozmowie (AMI) myli się
- * rzadziej (WER 35,0 zamiast 39,6 %), na czytanym tekście częściej (5,6 zamiast
- * 4,8 %), liczy ok. 2,7× dłużej (wciąż ok. 9× szybciej niż czas rzeczywisty).
- */
-inline constexpr std::string_view kFastModel = "sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8";
 
 /**
  * Katalog modelu, gdy nie podano go wprost: zmienna LIVESUBS_MODEL, potem
@@ -199,21 +192,16 @@ private:
 // ── oba modele ───────────────────────────────────────────────────────────────
 
 struct ModelOptions {
-    std::filesystem::path model_dir;                   // model strumieniowy
-    std::optional<std::filesystem::path> refine_dir;   // brak = models/<kRefinerModel> obok niego
-    bool refine = true;                                // drugie przejście, jeśli jest model
+    std::filesystem::path model_dir;  // model strumieniowy; drugie przejście: models/<kRefinerModel> obok niego
+    bool refine = true;               // drugie przejście, jeśli jest model
     int threads = 2;
     float pause = 0.6f;
-    std::optional<Millis> onset;                       // brak = zmierzone dla modelu
 };
 
 /** Wczytane modele: strumieniowy i (jeśli jest) drugie przejście. */
 struct Models {
     Recognizer first;
     std::optional<Refiner> second;
-    std::string first_name, second_name;
-    Millis onset{0};
-    std::string note;  // dlaczego bez drugiego przejścia (brak modelu); pusty = wszystko jest
 };
 
 [[nodiscard]] std::expected<Models, std::string> load_models(const ModelOptions& options);

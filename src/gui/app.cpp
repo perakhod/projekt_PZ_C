@@ -813,7 +813,7 @@ void App::about_window() {
                 {"model Parakeet Ultra (Moondream, na bazie NVIDIA Parakeet v3)", "CC BY 4.0"},
                 {"miniaudio 0.11.26", "public domain / MIT-0"},
                 {"Dear ImGui 1.92.9b", "MIT"},
-                {"Boost.Program_options, Boost.Lockfree", "BSL-1.0"},
+                {"Boost.Lockfree", "BSL-1.0"},
                 {"Catch2 (testy)", "BSL-1.0"},
                 {"ikony: Segoe MDL2 Assets (czcionka systemu Windows)", "Microsoft"},
             };

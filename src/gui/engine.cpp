@@ -97,7 +97,7 @@ void Engine::work(std::stop_token stop, EngineConfig config) {
         });
     };
 
-    auto models = load_models({config.model_dir, std::nullopt, config.refine, config.threads, config.pause, std::nullopt});
+    auto models = load_models({config.model_dir, config.refine, config.threads, config.pause});
     if (!models) return fail(models.error());
 
     std::optional<Overlay> overlay;
@@ -122,13 +122,12 @@ void Engine::work(std::stop_token stop, EngineConfig config) {
                 v.message = "Słucham";
             }
         });
-        const RunOptions options{live, std::nullopt};
         auto stats = with_passes(*models, live, [&](auto& rec) {
             if (overlay) {
                 OverlaySink to_overlay{*overlay};
-                return run(source, rec, options, stopped, to_view, to_overlay);
+                return run(source, rec, live, stopped, to_view, to_overlay);
             }
-            return run(source, rec, options, stopped, to_view);
+            return run(source, rec, live, stopped, to_view);
         });
         if constexpr (!is_file) update([&](EngineView& v) { v.dropped = source.dropped(); });
         return stats;

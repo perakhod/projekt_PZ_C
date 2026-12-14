@@ -71,7 +71,7 @@ TEST_CASE("loop sends events to all sinks and finishes recognition", "[pipeline]
     FakeRecognizer rec;
     Collect a;
     CollectWithProgress b;
-    const auto stats = run(source, rec, RunOptions{false, std::nullopt}, [] { return false; }, a, b);
+    const auto stats = run(source, rec, false, [] { return false; }, a, b);
 
     CHECK(rec.finished);
     CHECK(stats.utterances == 5);  // 4 w trakcie (co 5 kawałków) + 1 z finish()
@@ -89,7 +89,7 @@ TEST_CASE("external stop still finishes the last sentence", "[pipeline]") {
     FakeRecognizer rec;
     Collect sink;
     int asked = 0;
-    const auto stats = run(source, rec, RunOptions{}, [&] { return ++asked > 3; }, sink);  // „Stop” po 3 kawałkach
+    const auto stats = run(source, rec, true, [&] { return ++asked > 3; }, sink);  // „Stop” po 3 kawałkach
     CHECK(rec.chunks == 3);
     CHECK(rec.finished);
     CHECK(sink.finals == std::vector<std::string>{"last"});

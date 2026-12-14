@@ -35,7 +35,7 @@ public:
     [[nodiscard]] std::string srt() const;
     /** 01:02:03.456 (WebVTT) */
     [[nodiscard]] std::string vtt() const;
-    /** 2:03 albo 1:02:03, do wyświetlania w terminalu */
+    /** 2:03 albo 1:02:03, do wyświetlania w oknie i pliku TXT */
     [[nodiscard]] std::string clock() const;
 
     /** "HH:MM:SS,mmm" lub "HH:MM:SS.mmm" */

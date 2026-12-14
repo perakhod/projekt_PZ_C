@@ -1,9 +1,8 @@
 # LiveSubs
 
 **Napisy na żywo do angielskiej mowy** – z dźwięku komputera (np. filmu na
-YouTube), z mikrofonu albo z pliku. Program w C++23 dla Windows, w wersji
-**okienkowej** (`livesubs-gui.exe`) i **konsolowej** (`livesubs.exe`).
-Rozpoznawanie działa lokalnie, bez internetu, w dwóch przejściach: szybki model
+YouTube), z mikrofonu albo z pliku. Program okienkowy w C++23 dla Windows
+(`livesubs-gui.exe`). Rozpoznawanie działa lokalnie, bez internetu, w dwóch przejściach: szybki model
 strumieniowy NVIDIA FastConformer wypisuje słowa od razu, a dokładniejszy
 Parakeet Ultra co ok. 1 s poprawia zdanie (biblioteka
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)). Napisy można pokazać nad
@@ -34,14 +33,13 @@ cd projekt_PZ_C
 wierszu poleceń cmd wystarczy `build.bat`.)
 
 `build.bat` pobiera biblioteki (CMake, vcpkg), kompiluje, za pierwszym razem
-pobiera modele i uruchamia testy. Programy: `build\release\livesubs-gui.exe` i
-`build\release\livesubs.exe`. `package.bat` tworzy gotową paczkę w `dist\`.
+pobiera modele i uruchamia testy. Program: `build\release\livesubs-gui.exe`.
+`package.bat` tworzy gotową paczkę w `dist\`.
 
 | Biblioteka | Wersja | Licencja | Do czego |
 |---|---|---|---|
 | **sherpa-onnx** (C API) + ONNX Runtime | 2.0.3 | Apache-2.0 / MIT | samo rozpoznawanie mowy: uruchamia oba modele (szybki FastConformer i dokładny Parakeet) |
 | **miniaudio** | 0.11.26 | public domain / MIT-0 | dźwięk: to, co gra komputer (film), mikrofon, pliki WAV / MP3 / FLAC; zamiana na 16 kHz mono dla modelu |
-| **Boost.Program_options** | 1.88 | BSL-1.0 | opcje wiersza poleceń i pomoc `-h` |
 | **Boost.Lockfree** | 1.88 | BSL-1.0 | kolejka bez blokad: dźwięk z karty dźwiękowej trafia do rozpoznawania bez przerw |
 | **Dear ImGui** | 1.92.9b | MIT | okno programu: przyciski, przełączniki, tekst |
 | **Catch2** | 3.8.1 | BSL-1.0 | testy |
@@ -51,21 +49,21 @@ danych; pobiera je `build.bat` (albo `pobierz_modele.bat` w gotowej paczce).
 
 ## Użycie
 
-Wersja okienkowa: wybierz, skąd jest dźwięk, czy pokazywać napisy nad
-filmem i „Najdokładniej” albo „Najszybciej”, potem **Rozpocznij**. Pomoc: F1.
+1. **Skąd jest dźwięk?** – dźwięk komputera (np. film w przeglądarce), mikrofon
+   albo plik audio (WAV / MP3 / FLAC; najszybciej, jak się da, albo w tempie
+   odtwarzania).
+2. **Gdzie pokazać napisy?** – „Nad filmem”: napisy na wierzchu wszystkich
+   okien, także na pełnym ekranie. Tekst zawsze widać też w oknie programu.
+3. **Dokładnie czy szybko?** – „Najdokładniej” (dwa modele) albo
+   „Najszybciej” (tylko model strumieniowy: mniej pracy procesora, więcej błędów).
+4. **Rozpocznij** / **Zatrzymaj**.
 
-Wersja konsolowa (`livesubs -h` – wszystkie opcje):
-
-| Polecenie | Co robi |
-|---|---|
-| `livesubs` | napisy do dźwięku komputera (np. film w przeglądarce) |
-| `livesubs --overlay` | napisy nad filmem, na wierzchu wszystkich okien |
-| `livesubs -o film.srt` | zapis napisów do pliku (SRT, VTT, TXT – z rozszerzenia) |
-| `livesubs --source mic` | mowa z mikrofonu |
-| `livesubs -i wyklad.mp3 -o wyklad.vtt` | plik audio → napisy |
-| `livesubs -L`, `--device N` | lista urządzeń, wybór urządzenia |
-| `livesubs --fast` | szybszy model strumieniowy (słowa ok. 0,3 s wcześniej) |
-| `livesubs --no-refine` | bez drugiego przejścia: mniej pracy procesora, więcej błędów |
+Gotowy tekst: **Zapisz** (Ctrl+S) jako SRT, WebVTT albo TXT, **Kopiuj** do
+schowka. „Ustawienia zaawansowane”: urządzenie dźwięku, model strumieniowy
+(480 ms albo szybszy 80 ms – słowa ok. 0,3 s wcześniej), pauza kończąca
+zdanie, wątki procesora, wielkość i liczba wierszy napisów. Pomoc w programie:
+**F1**; licencje bibliotek i modeli: „O programie”. Plik audio podany przy
+uruchomieniu (np. upuszczony na ikonę programu) jest od razu rozpoznawany.
 
 ## Porównanie modeli
 
@@ -76,7 +74,7 @@ telekonferencje, różne nagrania; 3,3 h, 30 454 słowa).
 | Model | Słowo na ekranie po | Procesor w czasie filmu | Błędne słowa |
 |---|---|---|---|
 | FastConformer 480 ms | 0,9 s | 18 % | 17,8 % |
-| FastConformer 80 ms (`--fast`) | 0,6 s | 53 % | 16,6 % |
+| FastConformer 80 ms | 0,6 s | 53 % | 16,6 % |
 | k2 Zipformer | 0,8 s | 25 % | 30,0 % |
 | FastConformer + Parakeet v2 | 0,9 s, poprawione do 1 s później | 63 % | 11,4 % |
 | **FastConformer + Parakeet Ultra (domyślnie)** | **0,9 s, poprawione do 1 s później** | **62 %** | **10,6 %** |
@@ -96,7 +94,8 @@ graficzna (DirectML; na żywo bez widocznej różnicy, a wymagała własnej
 kompilacji sherpa-onnx) i strumieniowy Parakeet Unified (wolniejszy niż czas
 rzeczywisty). Szczegóły i wyniki dla każdego zbioru:
 [eval/results/README.md](eval/results/README.md), skrypt
-`eval/asr_benchmark.py`.
+`eval/asr_benchmark.py` (pomiary wykonano wersją z tagiem v0.2.0, która miała
+jeszcze program konsolowy, przez który skrypt podaje nagrania).
 
 ## Jak to działa
 
@@ -105,7 +104,7 @@ rzeczywisty). Szczegóły i wyniki dla każdego zbioru:
  loopback / mikrofon / plik  ──►  SampleQueue  ──►  FastConformer ──► tekst na żywo
  (16 kHz, mono)              (Boost.Lockfree)             │
                                                           └─► Parakeet Ultra: zdanie jeszcze raz
-                                                               ──► terminal / okno / napisy nad filmem / plik
+                                                               ──► okno / napisy nad filmem
 ```
 
 Drugie przejście (`two_pass.hpp`): co ok. 0,9 s dźwięku Parakeet słucha
@@ -115,9 +114,8 @@ też krótkie „yeah”, „okay”) jest rozpoznane jeszcze raz.
 
 | Plik | Odpowiada za |
 |---|---|
-| `src/main.cpp`, `src/cli.*`, `src/terminal.*` | wersja konsolowa, opcje (Boost.Program_options), wyświetlanie w konsoli |
-| `src/gui/` | wersja okienkowa: okno (Dear ImGui, Direct3D 11), rozpoznawanie w osobnym wątku |
-| `src/pipeline.hpp`, `src/session.hpp` | wspólne: pętla źródło → rozpoznawanie → odbiorcy, jedno albo dwa przejścia |
+| `src/gui/` | okno programu (Dear ImGui, Direct3D 11), rozpoznawanie w osobnym wątku, zapis napisów |
+| `src/pipeline.hpp`, `src/session.hpp` | pętla źródło → rozpoznawanie → odbiorcy, jedno albo dwa przejścia |
 | `src/audio.*`, `src/sample_queue.hpp`, `src/auto_gain.hpp` | źródła dźwięku, kolejka bez blokad (Boost.Lockfree), wzmocnienie cichego dźwięku komputera (głośniki laptopa ściszone suwakiem) |
 | `src/recognizer.*`, `src/two_pass.hpp` | rozpoznawanie (sherpa-onnx, RAII), drugie przejście |
 | `src/subtitles.*`, `src/timecode.*`, `src/text.*` | napisy SRT / VTT / TXT, czas, tekst |
@@ -127,19 +125,18 @@ też krótkie „yeah”, „okay”) jest rozpoznane jeszcze raz.
 
 | Zagadnienie | Co robi w programie i po co | Gdzie |
 |---|---|---|
-| **Koncepty** | Główna pętla programu działa z dowolnym źródłem dźwięku (plik, mikrofon, dźwięk komputera), z jednym albo dwoma przejściami rozpoznawania i z dowolnym odbiorcą tekstu (konsola, okno, napisy nad filmem, plik). Koncepty opisują, co każdy z nich musi umieć, a kompilator to sprawdza. Dzięki temu w testach zamiast prawdziwego modelu działa prosta atrapa. | `pipeline.hpp`, `audio.hpp`, `two_pass.hpp`, `subtitles.hpp` |
-| **std::expected** | Gdy coś się nie uda (brak pliku, modelu, urządzenia, zła opcja), funkcja zwraca zrozumiały komunikat zamiast rzucać wyjątek; program pokazuje go użytkownikowi. | `cli.hpp`, `audio.hpp`, `recognizer.hpp` |
+| **Koncepty** | Główna pętla programu działa z dowolnym źródłem dźwięku (plik, mikrofon, dźwięk komputera), z jednym albo dwoma przejściami rozpoznawania i z dowolnym odbiorcą tekstu (okno, napisy nad filmem). Koncepty opisują, co każdy z nich musi umieć, a kompilator to sprawdza. Dzięki temu w testach zamiast prawdziwego modelu działa prosta atrapa. | `pipeline.hpp`, `audio.hpp`, `two_pass.hpp`, `subtitles.hpp` |
+| **std::expected** | Gdy coś się nie uda (brak pliku, modelu, urządzenia, nieznany format napisów), funkcja zwraca zrozumiały komunikat zamiast rzucać wyjątek; okno pokazuje go użytkownikowi. | `audio.hpp`, `recognizer.hpp`, `subtitles.hpp` |
 | **std::variant** | Wartość, która jest jedną z kilku rzeczy: źródło to dźwięk komputera, mikrofon *albo* plik; zdarzenie to zdanie w trakcie *albo* zakończone; format to SRT, VTT *albo* tekst. `std::visit` obsługuje każdą możliwość, a kompilator pilnuje, żeby żadnej nie pominąć. | `audio.hpp`, `recognizer.hpp`, `subtitles.hpp` |
 | **Zakresy (ranges)** | Tekst z modelu dzielony na słowa jednym łańcuchem operacji; napisy nad filmem porównują stary i nowy tekst, żeby nie przerysowywać słów, które już stoją. | `text.cpp`, `captions.cpp` |
 
 
 ## Testy
 
-23 testy (Catch2) w `tests/`, po kilka na każdą część programu:
+21 testów (Catch2) w `tests/`, po kilka na każdą część programu:
 
 * **czas i tekst** – literał `_tc` sprawdzany przy kompilacji, formatowanie czasu, podział na słowa, wielkie litery;
 * **napisy** – słowa z tokenów modelu, długość bloków, zapis SRT / WebVTT / TXT;
-* **opcje** – wartości domyślne, czytelny błąd przy złej opcji;
 * **kolejka dźwięku** – kolejność próbek, dwa wątki naraz;
 * **wzmocnienie dźwięku komputera** – cicha mowa podniesiona, głośna bez zmian, bez przesterowania po ciszy;
 * **RAII** – uchwyt z biblioteki C zwolniony dokładnie raz;
@@ -154,7 +151,7 @@ ctest --preset windows-release
 ## Ograniczenia
 
 * tylko angielski i tylko Windows;
-* najnowsze słowa (i tryb `--no-refine`) bez interpunkcji;
+* najnowsze słowa (i tryb „Najszybciej”) bez interpunkcji;
 * tekst zdania w trakcie może się jeszcze zmienić przy poprawce.
 
 ## Wykorzystanie AI

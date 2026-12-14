@@ -2,6 +2,10 @@
 LiveSubs: jak dokładnie i jak szybko rozpoznaje angielską mowę.
 Porównanie modeli i ustawień na publicznych zbiorach z ręczną transkrypcją.
 
+Pomiary wykonano wersją z tagiem v0.2.0, która miała jeszcze program
+konsolowy livesubs.exe: skrypt podaje mu nagrania. Teraz jest tylko wersja
+okienkowa, więc do powtórzenia pomiarów: git checkout v0.2.0, build.bat.
+
     pip install -r eval/requirements.txt
     python eval/asr_benchmark.py fetch                 # zbiory -> eval/data (ok. 400 MB, raz)
     python eval/asr_benchmark.py run                   # wszystkie konfiguracje (ok. 2 h)
@@ -193,7 +197,7 @@ def snapshot(variant: str) -> Path:
     if not (dst / "livesubs.exe").exists():
         src = ROOT / "build" / variant
         if not (src / "livesubs.exe").exists():
-            raise SystemExit(f"brak {src / 'livesubs.exe'}: zbuduj projekt (build.bat)")
+            raise SystemExit(f"brak {src / 'livesubs.exe'}: zbuduj wersję v0.2.0 (git checkout v0.2.0, build.bat)")
         dst.mkdir(parents=True, exist_ok=True)
         for f in list(src.glob("*.exe")) + list(src.glob("*.dll")):
             shutil.copy2(f, dst / f.name)

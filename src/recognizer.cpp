@@ -52,7 +52,7 @@ std::expected<ModelFiles, std::string> ModelFiles::find(const fs::path& dir) {
     if (!fs::is_directory(dir, ec)) {
         return std::unexpected(std::format(
             "nie ma katalogu modelu '{}'. Pobierz modele: pobierz_modele.bat (gotowa paczka) albo cmake -P cmake/download_model.cmake (źródła) "
-            "albo wskaż katalog opcją --model", dir.string()));
+            "albo wybierz model w ustawieniach zaawansowanych", dir.string()));
     }
     ModelFiles m;
     const auto encoder = find_onnx(dir, "encoder");
@@ -286,23 +286,16 @@ std::vector<Word> Refiner::decode(std::span<const float> samples, Millis offset)
 std::expected<Models, std::string> load_models(const ModelOptions& o) {
     auto files = ModelFiles::find(o.model_dir);
     if (!files) return std::unexpected(files.error());
-    const auto onset = o.onset.value_or(default_onset(files->name));
-    auto first = Recognizer::create({*files, o.threads, o.pause, 20.0f, onset});
+    auto first = Recognizer::create({*files, o.threads, o.pause, 20.0f, default_onset(files->name)});
     if (!first) return std::unexpected(first.error());
-    Models m{std::move(*first), std::nullopt, files->name, {}, onset, {}};
+    Models m{std::move(*first), std::nullopt};
     if (!o.refine) return m;
 
-    const auto dir = o.refine_dir.value_or(o.model_dir.parent_path() / kRefinerModel);
-    auto rf = ModelFiles::find(dir);
-    if (!rf) {
-        m.note = std::format("bez drugiego przejścia (więcej błędów): brak modelu {}; pobierz: pobierz_modele.bat "
-                             "(gotowa paczka) albo cmake -DMODEL=parakeet -P cmake/download_model.cmake", dir.string());
-        return m;
-    }
+    auto rf = ModelFiles::find(o.model_dir.parent_path() / kRefinerModel);
+    if (!rf) return m;  // bez drugiego przejścia; okno pokazuje, że brak modelu
     auto second = Refiner::create(*rf, o.threads);
     if (!second) return std::unexpected(second.error());
     m.second.emplace(std::move(*second));
-    m.second_name = rf->name;
     return m;
 }
 

@@ -14,12 +14,6 @@ Pierwsze uruchomienie
 3. Uruchom  livesubs-gui.exe , wybierz, skąd jest dźwięk, i naciśnij
    „Rozpocznij”. Pomoc w programie: F1.
 
-Wersja konsolowa
-----------------
-  livesubs.exe -h                     wszystkie opcje
-  livesubs.exe --overlay              napisy nad filmem (dźwięk komputera)
-  livesubs.exe -i nagranie.mp3 -o napisy.srt
-
 Kod źródłowy, opis i wyniki pomiarów: https://github.com/perakhod/projekt_PZ_C
 
 Licencje: folder licencje\. Modele (pobierane osobno): NVIDIA FastConformer
